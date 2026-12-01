@@ -116,18 +116,17 @@ public class AcademicYearService {
                 .map(AcademicYear::getId)
                 .collect(Collectors.toSet());
 
-        Set<Long> yearsWithMentorships =
-                mentorshipRepository.findAcademicYearIdsWithMentorships(academicYearIds);
-
-        Set<Long> yearsWithConfirmedParticipation =
-                mentorParticipationRepository
-                        .findAcademicYearIdsWithConfirmedParticipation(academicYearIds);
+        Set<Long> yearsWithMentorships = mentorshipRepository.findAcademicYearIdsWithMentorships(academicYearIds);
+        Set<Long> yearsWithConfirmedParticipation = mentorParticipationRepository.findAcademicYearIdsWithConfirmedParticipation(academicYearIds);
+        Set<Long> yearsWithEvents = eventRepository.findAcademicYearIdsWithEvents(academicYearIds);
 
         return academicYears.stream()
                 .map(year -> toResponse(
                         year,
-                        canEdit(year, yearsWithMentorships, yearsWithConfirmedParticipation)
-                ))
+                        canEdit(year,
+                                yearsWithMentorships,
+                                yearsWithConfirmedParticipation,
+                                yearsWithEvents)))
                 .toList();
     }
 
@@ -227,7 +226,9 @@ public class AcademicYearService {
         // Черновик можно редактировать независимо от календарного статуса.
         // Опубликованный учебный год можно изменять только до начала периода.
         if (!canEdit(academicYear)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя изменить учебный год: к нему уже привязаны наставнические пары или наставник подтвердил участие.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Нельзя изменить учебный год: к нему уже привязаны наставнические пары, мероприятия или наставник подтвердил участие."
+            );
         }
 
         String name = request.name().trim();
@@ -317,12 +318,14 @@ public class AcademicYearService {
     /**
      * Проверяет, разрешено ли редактирование учебного года.
      * Публикация не ограничивает редактирование, если год ещё не связан
-     * с наставническими парами и никто не подтвердил участие.
+     * с наставническими парами, подтверждённым участием или мероприятиями.
      */
-    private boolean canEdit(AcademicYear academicYear, Set<Long> yearsWithMentorships, Set<Long> yearsWithConfirmedParticipation) {
+    private boolean canEdit(AcademicYear academicYear, Set<Long> yearsWithMentorships, Set<Long> yearsWithConfirmedParticipation, Set<Long> yearsWithEvents) {
         Long id = academicYear.getId();
 
-        return !yearsWithMentorships.contains(id) && !yearsWithConfirmedParticipation.contains(id);
+        return !yearsWithMentorships.contains(id)
+                && !yearsWithConfirmedParticipation.contains(id)
+                && !yearsWithEvents.contains(id);
     }
 
     /**
