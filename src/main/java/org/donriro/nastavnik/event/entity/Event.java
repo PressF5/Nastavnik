@@ -7,6 +7,7 @@ import lombok.Setter;
 import org.donriro.nastavnik.config.common.persistence.BaseEntity;
 import org.donriro.nastavnik.event.status.EventFormat;
 import org.donriro.nastavnik.event.status.EventLevel;
+import org.donriro.nastavnik.mentorship.entity.AcademicYear;
 import org.donriro.nastavnik.organization.msu.entity.Msu;
 import org.donriro.nastavnik.organization.region.entity.Region;
 import org.donriro.nastavnik.user.entity.User;
@@ -71,6 +72,10 @@ public class Event extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "academic_year_id", nullable = false)
+    private AcademicYear academicYear;
 
     @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC, id ASC")

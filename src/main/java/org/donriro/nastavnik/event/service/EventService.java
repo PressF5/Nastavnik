@@ -96,6 +96,7 @@ public class EventService {
             String search,
             EventLevel level,
             Boolean active,
+            Long academicYearId,
             int page,
             int size
     ) {

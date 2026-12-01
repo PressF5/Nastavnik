@@ -41,6 +41,7 @@ public class EventController {
             @RequestParam(defaultValue = "") String search,
             @RequestParam(required = false) EventLevel level,
             @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) Long academicYearId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
@@ -49,6 +50,7 @@ public class EventController {
                 search,
                 level,
                 active,
+                academicYearId,
                 page,
                 size
         );

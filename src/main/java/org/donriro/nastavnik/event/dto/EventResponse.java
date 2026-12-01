@@ -29,7 +29,9 @@ public record EventResponse(
         List<SpeakerResponse> speakers,
         List<MaterialLinkResponse> materialLinks,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        Long academicYearId,
+        String academicYearName
 ) {
 
     public record SpeakerResponse(

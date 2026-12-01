@@ -101,3 +101,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/033-add-academic-year-actual-end-date.sql
+
+  - include:
+      file: db/changelog/034-add-event-academic-year.sql
