@@ -48,6 +48,15 @@ public class MentorshipController {
         return ResponseEntity.ok(mentorshipService.getCurrentMentorMentees(academicYearId));
     }
 
+    /**
+     * Полная история назначений текущего наставника.
+     */
+    @GetMapping("/api/mentor/mentees/history")
+    @PreAuthorize("hasRole('MENTOR')")
+    public ResponseEntity<List<MentorshipResponse>> getMentorMentorshipHistory() {
+        return ResponseEntity.ok(mentorshipService.getMentorMentorshipHistory());
+    }
+
     @GetMapping("/api/mentor/mentees/{menteeId}")
     @PreAuthorize("hasRole('MENTOR')")
     public ResponseEntity<MenteeProfileResponse> getMenteeProfile(@PathVariable Long menteeId, @RequestParam(required = false) Long academicYearId) {
@@ -97,6 +106,15 @@ public class MentorshipController {
         return mentorshipService.getCurrentMenteeMentorship(academicYearId)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.<MentorshipResponse>noContent().build());
+    }
+
+    /**
+     * Полная история назначений текущего наставляемого.
+     */
+    @GetMapping("/api/mentee/mentorships/history")
+    @PreAuthorize("hasRole('MENTEE')")
+    public ResponseEntity<List<MentorshipResponse>> getMenteeMentorshipHistory() {
+        return ResponseEntity.ok(mentorshipService.getMenteeMentorshipHistory());
     }
 
     /**

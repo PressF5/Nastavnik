@@ -163,4 +163,30 @@ public interface MentorshipRepository extends JpaRepository<Mentorship, Long> {
     where mentorship.academicYear.id in :academicYearIds
     """)
     Set<Long> findAcademicYearIdsWithMentorships(@Param("academicYearIds") Set<Long> academicYearIds);
+
+    /**
+     * Возвращает всю историю наставничества конкретного наставника.
+     * Сначала идут более новые учебные годы.
+     */
+    @Query("""
+        SELECT m
+        FROM Mentorship m
+        JOIN FETCH m.academicYear
+        WHERE m.mentor.id = :mentorId
+        ORDER BY m.academicYear.startDate DESC, m.createdAt DESC
+        """)
+    List<Mentorship> findAllHistoryByMentorId(@Param("mentorId") Long mentorId);
+
+    /**
+     * Возвращает всю историю наставничества конкретного наставляемого.
+     * Сначала идут более новые учебные годы.
+     */
+    @Query("""
+        SELECT m
+        FROM Mentorship m
+        JOIN FETCH m.academicYear
+        WHERE m.mentee.id = :menteeId
+        ORDER BY m.academicYear.startDate DESC, m.createdAt DESC
+        """)
+    List<Mentorship> findAllHistoryByMenteeId(@Param("menteeId") Long menteeId);
 }

@@ -181,6 +181,37 @@ public class MentorshipService {
                 .toList();
     }
 
+    /**
+     * Возвращает полную историю назначений текущего наставника.
+     */
+    public List<MentorshipResponse> getMentorMentorshipHistory() {
+        User mentor = getCurrentUser();
+
+        requireRole(mentor, RoleCode.MENTOR);
+        requireActiveAccount(mentor);
+
+        return mentorshipRepository
+                .findAllHistoryByMentorId(mentor.getId())
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    /**
+     * Возвращает полную историю назначений текущего наставляемого.
+     */
+    public List<MentorshipResponse> getMenteeMentorshipHistory() {
+        User mentee = getCurrentUser();
+
+        requireRole(mentee, RoleCode.MENTEE);
+        requireActiveAccount(mentee);
+
+        return mentorshipRepository
+                .findAllHistoryByMenteeId(mentee.getId())
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
 
     /**
      * Возвращает назначение наставничества
