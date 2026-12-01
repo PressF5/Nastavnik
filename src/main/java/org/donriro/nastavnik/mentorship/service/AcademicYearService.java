@@ -1,6 +1,7 @@
 package org.donriro.nastavnik.mentorship.service;
 
 import lombok.RequiredArgsConstructor;
+import org.donriro.nastavnik.event.repository.EventRepository;
 import org.donriro.nastavnik.mentorship.dto.AcademicYearResponse;
 import org.donriro.nastavnik.mentorship.dto.CreateAcademicYearRequest;
 import org.donriro.nastavnik.mentorship.dto.UpdateAcademicYearRequest;
@@ -36,6 +37,7 @@ public class AcademicYearService {
     private final AcademicYearRepository academicYearRepository;
     private final MentorParticipationRepository mentorParticipationRepository;
     private final MentorshipRepository mentorshipRepository;
+    private final EventRepository eventRepository;
 
     /**
      * Создаёт учебный год.
@@ -275,6 +277,10 @@ public class AcademicYearService {
         // Удаляем автоматически созданные неподтверждённые записи участия.
         mentorParticipationRepository.deleteAllByAcademicYearId(id);
 
+        if (eventRepository.existsByAcademicYear_Id(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя удалить учебный год: к нему привязаны мероприятия.");
+        }
+
         // Удаляем сам учебный год.
         academicYearRepository.delete(academicYear);
     }
@@ -298,6 +304,10 @@ public class AcademicYearService {
                 || !today.isAfter(academicYear.getStartDate())
                 || !today.isBefore(academicYear.getEndDate())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Досрочное завершение для этого учебного года невозможно.");
+        }
+
+        if (eventRepository.existsByAcademicYear_IdAndActiveTrueAndEndAtAfter(id, today.atTime(23, 59, 59))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя досрочно завершить учебный год: в нём остались активные мероприятия после текущей даты.");
         }
 
         academicYear.setActualEndDate(today);

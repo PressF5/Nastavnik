@@ -10,4 +10,5 @@ import java.time.LocalDateTime;
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long>, JpaSpecificationExecutor<Event> {
     boolean existsByAcademicYear_IdAndActiveTrueAndEndAtAfter(Long academicYearId, LocalDateTime dateTime);
+    boolean existsByAcademicYear_Id(Long academicYearId);
 }

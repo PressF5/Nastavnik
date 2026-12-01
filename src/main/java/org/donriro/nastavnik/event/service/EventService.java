@@ -12,6 +12,8 @@ import org.donriro.nastavnik.event.repository.EventRepository;
 import org.donriro.nastavnik.event.status.EventFormat;
 import org.donriro.nastavnik.event.status.EventLevel;
 import org.donriro.nastavnik.event.status.EventStatus;
+import org.donriro.nastavnik.mentorship.entity.AcademicYear;
+import org.donriro.nastavnik.mentorship.repository.AcademicYearRepository;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.repository.UserRepository;
 import org.donriro.nastavnik.user.role.RoleCode;
@@ -28,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,9 +42,11 @@ import java.util.stream.Stream;
 @Transactional(readOnly = true)
 public class EventService {
 
+    private final Clock platformClock;
+
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
-    private final Clock platformClock;
+    private final AcademicYearRepository academicYearRepository;
 
     /**
      * Создаёт мероприятие в пределах полномочий текущего администратора.
@@ -58,6 +63,13 @@ public class EventService {
         checkEventLevel(role, level);
         validateEventData(request.format(), request.startAt(), request.endAt(), request.location());
 
+        LocalDate today = LocalDate.now(platformClock);
+
+        AcademicYear academicYear = academicYearRepository.findByDate(today)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "На текущую дату нет действующего учебного года."));
+
+        validateEventPeriod(academicYear, request.startAt(), request.endAt());
+
         Event event = new Event();
         event.setName(request.name().trim());
         event.setDescription(request.description());
@@ -67,6 +79,7 @@ public class EventService {
         event.setEndAt(request.endAt());
         event.setLocation(normalizeLocation(request.location()));
         event.setUrl(request.url());
+        event.setAcademicYear(academicYear);
 
         // Сохраняем данные организатора на момент создания мероприятия.
         event.setOrganizerPersonName(getFullName(actor));
@@ -85,6 +98,19 @@ public class EventService {
         updateMaterialLinks(event, request.materialLinks());
 
         return toResponse(eventRepository.save(event));
+    }
+
+    /**
+     * Проверяет, что мероприятие полностью находится в границах учебного года.
+     */
+    private void validateEventPeriod(AcademicYear academicYear, LocalDateTime startAt, LocalDateTime endAt) {
+        LocalDate actualEndDate = academicYear.getActualEndDate() != null
+                ? academicYear.getActualEndDate()
+                : academicYear.getEndDate();
+
+        if (startAt.toLocalDate().isBefore(academicYear.getStartDate()) || endAt.toLocalDate().isAfter(actualEndDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Даты мероприятия должны находиться в границах учебного года.");
+        }
     }
 
     /**
@@ -109,10 +135,25 @@ public class EventService {
 
         String normalizedSearch = search == null ? "" : search.trim();
 
+        AcademicYear selectedYear;
+
+        if (academicYearId == null) {
+            selectedYear = academicYearRepository.findByDate(LocalDate.now(platformClock))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Текущий учебный год не найден."));
+        } else {
+            selectedYear = academicYearRepository.findById(academicYearId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Учебный год не найден."));
+
+            if (!selectedYear.isPublished() || selectedYear.getStartDate().isAfter(LocalDate.now(platformClock))) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Просмотр этого учебного года недоступен.");
+            }
+        }
+
         Specification<Event> specification = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
             predicates.add(cb.equal(root.get("region").get("id"), regionId));
+            predicates.add(cb.equal(root.get("academicYear").get("id"), selectedYear.getId()));
 
             if (actor.getRole().getCode() == RoleCode.MSU_ADMIN) {
                 Predicate regionalEvents = root.get("level").in(EventLevel.FEDERAL, EventLevel.REGIONAL);
@@ -152,6 +193,15 @@ public class EventService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Мероприятие не найдено."));
 
         checkEventAccess(actor, event);
+
+        AcademicYear currentYear = academicYearRepository.findByDate(LocalDate.now(platformClock))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Нет действующего учебного года."));
+
+        if (!event.getAcademicYear().getId().equals(currentYear.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Можно редактировать мероприятия только текущего учебного года.");
+        }
+
+        validateEventPeriod(event.getAcademicYear(), request.startAt(), request.endAt());
 
         RoleCode role = actor.getRole().getCode();
         EventLevel requestedLevel = request.level();
@@ -405,7 +455,9 @@ public class EventService {
                         ))
                         .toList(),
                 event.getCreatedAt(),
-                event.getUpdatedAt()
+                event.getUpdatedAt(),
+                event.getAcademicYear().getId(),
+                event.getAcademicYear().getName()
         );
     }
 
