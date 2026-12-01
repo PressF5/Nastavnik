@@ -331,7 +331,9 @@ public class AcademicYearService {
      */
     private boolean canEdit(AcademicYear academicYear) {
         Long id = academicYear.getId();
-        return !mentorshipRepository.existsByAcademicYear_Id(id) && !mentorParticipationRepository.existsByAcademicYear_IdAndParticipatedTrue(id);
+        return !mentorshipRepository.existsByAcademicYear_Id(id)
+                && !mentorParticipationRepository.existsByAcademicYear_IdAndParticipatedTrue(id)
+                && !eventRepository.existsByAcademicYear_Id(id);
     }
 
     /**
