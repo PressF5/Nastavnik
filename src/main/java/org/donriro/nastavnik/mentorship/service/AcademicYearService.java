@@ -106,8 +106,7 @@ public class AcademicYearService {
 
         requireRegionAdmin(currentUser);
 
-        List<AcademicYear> academicYears =
-                academicYearRepository.findAllByOrderByStartDateDesc();
+        List<AcademicYear> academicYears = academicYearRepository.findAllByOrderByStartDateDesc();
 
         if (academicYears.isEmpty()) {
             return List.of();
