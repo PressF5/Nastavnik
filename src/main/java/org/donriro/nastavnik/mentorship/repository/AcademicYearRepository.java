@@ -77,9 +77,17 @@ public interface AcademicYearRepository extends JpaRepository<AcademicYear, Long
     List<AcademicYear> findAllByPublishedTrueOrderByStartDateDesc();
 
     /**
-     * Возвращает опубликованные учебные годы, которые ещё не завершились.
+     * Возвращает опубликованные учебные годы,
+     * которые ещё не завершились с учётом фактической даты окончания.
      */
-    List<AcademicYear> findAllByPublishedTrueAndEndDateGreaterThanEqualOrderByStartDateAsc(LocalDate today);
+    @Query("""
+        SELECT ay
+        FROM AcademicYear ay
+        WHERE ay.published = true
+          AND COALESCE(ay.actualEndDate, ay.endDate) >= :today
+        ORDER BY ay.startDate ASC
+        """)
+    List<AcademicYear> findAllNotCompleted(@Param("today") LocalDate today);
 
     /**
      * Возвращает опубликованные учебные годы, которые уже начались.

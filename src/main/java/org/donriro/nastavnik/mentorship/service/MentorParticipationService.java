@@ -54,8 +54,7 @@ public class MentorParticipationService {
         LocalDate today = LocalDate.now(clock);
 
         // Получаем все учебные годы, которые ещё не завершились.
-        List<AcademicYear> academicYears = academicYearRepository
-                        .findAllByPublishedTrueAndEndDateGreaterThanEqualOrderByStartDateAsc(today);
+        List<AcademicYear> academicYears = academicYearRepository.findAllNotCompleted(today);
 
         if (academicYears.isEmpty()) {
             return;
