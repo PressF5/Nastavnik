@@ -274,12 +274,12 @@ public class AcademicYearService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя удалить учебный год: хотя бы один наставник уже подтвердил участие.");
         }
 
-        // Удаляем автоматически созданные неподтверждённые записи участия.
-        mentorParticipationRepository.deleteAllByAcademicYearId(id);
-
         if (eventRepository.existsByAcademicYear_Id(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя удалить учебный год: к нему привязаны мероприятия.");
         }
+
+        // Удаляем автоматически созданные неподтверждённые записи участия.
+        mentorParticipationRepository.deleteAllByAcademicYearId(id);
 
         // Удаляем сам учебный год.
         academicYearRepository.delete(academicYear);

@@ -194,12 +194,7 @@ public class EventService {
 
         checkEventAccess(actor, event);
 
-        AcademicYear currentYear = academicYearRepository.findByDate(LocalDate.now(platformClock))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Нет действующего учебного года."));
-
-        if (!event.getAcademicYear().getId().equals(currentYear.getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Можно редактировать мероприятия только текущего учебного года.");
-        }
+        validateCurrentAcademicYear(event);
 
         validateEventPeriod(event.getAcademicYear(), request.startAt(), request.endAt());
 
@@ -234,6 +229,18 @@ public class EventService {
     }
 
     /**
+     * Проверяет, что мероприятие относится к текущему учебному году.
+     */
+    private void validateCurrentAcademicYear(Event event) {
+        AcademicYear currentYear = academicYearRepository.findByDate(LocalDate.now(platformClock))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Нет действующего учебного года."));
+
+        if (!event.getAcademicYear().getId().equals(currentYear.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять мероприятия можно только в текущем учебном году.");
+        }
+    }
+
+    /**
      * Изменяет активность мероприятия.
      */
     @Transactional
@@ -246,6 +253,8 @@ public class EventService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Мероприятие не найдено."));
 
         checkEventAccess(actor, event);
+
+        validateCurrentAcademicYear(event);
 
         event.setActive(active);
 
@@ -265,6 +274,8 @@ public class EventService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Мероприятие не найдено."));
 
         checkEventAccess(actor, event);
+
+        validateCurrentAcademicYear(event);
 
         eventRepository.delete(event);
     }
