@@ -30,4 +30,7 @@ public class AcademicYear extends BaseEntity {
 
     @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
+
+    @Column(name = "actual_end_date")
+    private LocalDate actualEndDate;
 }

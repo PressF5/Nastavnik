@@ -93,4 +93,13 @@ public class AcademicYearController {
     public ResponseEntity<AcademicYearResponse> publish(@PathVariable Long id) {
         return ResponseEntity.ok(academicYearService.publish(id));
     }
+
+    /**
+     * Досрочно завершает учебный год.
+     */
+    @PutMapping("/api/admin/academic-years/{id}/complete-early")
+    @PreAuthorize("hasRole('REGION_ADMIN')")
+    public ResponseEntity<AcademicYearResponse> completeEarly(@PathVariable Long id) {
+        return ResponseEntity.ok(academicYearService.completeEarly(id));
+    }
 }

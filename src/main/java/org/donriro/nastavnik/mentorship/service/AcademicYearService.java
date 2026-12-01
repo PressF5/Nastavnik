@@ -280,6 +280,32 @@ public class AcademicYearService {
     }
 
     /**
+     * Досрочно завершает опубликованный учебный год.
+     */
+    @Transactional
+    public AcademicYearResponse completeEarly(Long id) {
+        User currentUser = getCurrentUser();
+        requireRegionAdmin(currentUser);
+
+        AcademicYear academicYear = findAcademicYear(id);
+        LocalDate today = LocalDate.now(clock);
+
+        if (!academicYear.isPublished()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя завершить неопубликованный учебный год.");
+        }
+
+        if (academicYear.getActualEndDate() != null
+                || !today.isAfter(academicYear.getStartDate())
+                || !today.isBefore(academicYear.getEndDate())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Досрочное завершение для этого учебного года невозможно.");
+        }
+
+        academicYear.setActualEndDate(today);
+
+        return toResponse(academicYearRepository.save(academicYear));
+    }
+
+    /**
      * Проверяет, разрешено ли редактирование учебного года.
      * Публикация не ограничивает редактирование, если год ещё не связан
      * с наставническими парами и никто не подтвердил участие.
@@ -302,6 +328,10 @@ public class AcademicYearService {
      * Определяет статус учебного года по календарной дате.
      */
     private AcademicYearStatus getStatus(AcademicYear academicYear) {
+        if (academicYear.getActualEndDate() != null) {
+            return AcademicYearStatus.COMPLETED;
+        }
+
         LocalDate today = LocalDate.now(clock);
 
         if (today.isBefore(academicYear.getStartDate())) {
@@ -327,7 +357,8 @@ public class AcademicYearService {
                 academicYear.getStartDate(),
                 academicYear.getEndDate(),
                 getStatus(academicYear),
-                canEdit
+                canEdit,
+                academicYear.getActualEndDate()
         );
     }
 

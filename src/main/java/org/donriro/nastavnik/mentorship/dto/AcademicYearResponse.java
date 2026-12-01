@@ -14,6 +14,7 @@ public record AcademicYearResponse(
         LocalDate startDate,
         LocalDate endDate,
         AcademicYearStatus status,
-        boolean canEdit
+        boolean canEdit,
+        LocalDate actualEndDate
 ) {
 }

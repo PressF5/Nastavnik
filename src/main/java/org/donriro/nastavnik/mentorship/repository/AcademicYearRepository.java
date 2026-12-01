@@ -17,11 +17,12 @@ public interface AcademicYearRepository extends JpaRepository<AcademicYear, Long
      * Находит опубликованный учебный год, в период которого входит указанная дата.
      */
     @Query("""
-        SELECT ay
-        FROM AcademicYear ay
-        WHERE :date BETWEEN ay.startDate AND ay.endDate
-          AND ay.published = true
-        """)
+            SELECT ay
+            FROM AcademicYear ay
+            WHERE :date BETWEEN ay.startDate
+                AND COALESCE(ay.actualEndDate, ay.endDate)
+              AND ay.published = true
+    """)
     Optional<AcademicYear> findByDate(@Param("date") LocalDate date);
 
     /**
@@ -31,7 +32,7 @@ public interface AcademicYearRepository extends JpaRepository<AcademicYear, Long
             SELECT COUNT(ay) > 0
             FROM AcademicYear ay
             WHERE ay.startDate <= :endDate
-              AND ay.endDate >= :startDate
+              AND COALESCE(ay.actualEndDate, ay.endDate) >= :startDate
             """)
     boolean existsOverlappingPeriod(
             @Param("startDate") LocalDate startDate,
@@ -46,7 +47,7 @@ public interface AcademicYearRepository extends JpaRepository<AcademicYear, Long
             FROM AcademicYear ay
             WHERE ay.id <> :id
               AND ay.startDate <= :endDate
-              AND ay.endDate >= :startDate
+              AND COALESCE(ay.actualEndDate, ay.endDate) >= :startDate
             """)
     boolean existsOverlappingPeriodExcludingId(
             @Param("id") Long id,
