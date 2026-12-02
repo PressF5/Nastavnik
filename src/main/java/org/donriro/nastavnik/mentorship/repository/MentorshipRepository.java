@@ -189,4 +189,62 @@ public interface MentorshipRepository extends JpaRepository<Mentorship, Long> {
         ORDER BY m.academicYear.startDate DESC, m.createdAt DESC
         """)
     List<Mentorship> findAllHistoryByMenteeId(@Param("menteeId") Long menteeId);
+
+    /**
+     * История связей пользователя для регионального администратора.
+     * Область ограничивается регионом наставляемого.
+     */
+    @Query("""
+        SELECT m
+        FROM Mentorship m
+        JOIN FETCH m.academicYear
+        JOIN FETCH m.mentor mentor
+        LEFT JOIN FETCH mentor.educationalOrganization
+        JOIN FETCH m.mentee mentee
+        LEFT JOIN FETCH mentee.educationalOrganization
+        WHERE (m.mentor.id = :userId OR m.mentee.id = :userId)
+          AND mentee.region.id = :regionId
+        ORDER BY m.academicYear.startDate DESC, m.createdAt DESC
+        """)
+    List<Mentorship> findAllForRegionAdminProfile(@Param("userId") Long userId, @Param("regionId") Long regionId);
+
+    /**
+     * История связей пользователя для администратора МСУ.
+     */
+    @Query("""
+        SELECT m
+        FROM Mentorship m
+        JOIN FETCH m.academicYear
+        JOIN FETCH m.mentor mentor
+        LEFT JOIN FETCH mentor.educationalOrganization
+        JOIN FETCH m.mentee mentee
+        LEFT JOIN FETCH mentee.educationalOrganization
+        WHERE (m.mentor.id = :userId OR m.mentee.id = :userId)
+          AND m.msu.id = :msuId
+        ORDER BY m.academicYear.startDate DESC, m.createdAt DESC
+        """)
+    List<Mentorship> findAllForMsuAdminProfile(@Param("userId") Long userId, @Param("msuId") Long msuId);
+
+    /**
+     * История связей пользователя для администратора ОО.
+     * Показываем только пары, в которых наставляемый относится к его ОО.
+     */
+    @Query("""
+        SELECT m
+        FROM Mentorship m
+        JOIN FETCH m.academicYear
+        JOIN FETCH m.mentor mentor
+        LEFT JOIN FETCH mentor.educationalOrganization
+        JOIN FETCH m.mentee mentee
+        LEFT JOIN FETCH mentee.educationalOrganization
+        WHERE (m.mentor.id = :userId OR m.mentee.id = :userId)
+          AND mentee.educationalOrganization.id = :organizationId
+        ORDER BY m.academicYear.startDate DESC, m.createdAt DESC
+        """)
+    List<Mentorship> findAllForOrganizationAdminProfile(@Param("userId") Long userId, @Param("organizationId") Long organizationId);
+
+    /**
+     * Проверяет, связан ли наставник с наставляемым из указанной ОО.
+     */
+    boolean existsByMentor_IdAndMentee_EducationalOrganization_Id(Long mentorId, Long organizationId);
 }

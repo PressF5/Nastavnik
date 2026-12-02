@@ -1,6 +1,8 @@
 package org.donriro.nastavnik.user.controller;
 
 import lombok.RequiredArgsConstructor;
+import org.donriro.nastavnik.mentorship.dto.AdminMentorshipProfileResponse;
+import org.donriro.nastavnik.mentorship.service.AdminMentorshipProfileService;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.dto.response.RegistrationResponse;
 import org.donriro.nastavnik.user.dto.response.UserProfileResponse;
@@ -24,6 +26,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class UserApprovalController {
     private final UserApprovalService userApprovalService;
+    private final AdminMentorshipProfileService adminMentorshipProfileService;
 
     @GetMapping
     public Page<RegistrationResponse> getUsers(
@@ -84,5 +87,10 @@ public class UserApprovalController {
     @GetMapping("/{id}/profile")
     public ResponseEntity<UserProfileResponse> getUserProfile(@AuthenticationPrincipal CustomUserDetails principal, @PathVariable Long id) {
         return ResponseEntity.ok(userApprovalService.getUserProfile(principal.getUser().getId(), id));
+    }
+
+    @GetMapping("/{id}/mentorships")
+    public ResponseEntity<List<AdminMentorshipProfileResponse>> getUserMentorships(@PathVariable Long id) {
+        return ResponseEntity.ok(adminMentorshipProfileService.getUserMentorships(id));
     }
 }
