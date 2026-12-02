@@ -211,9 +211,11 @@ public class AcademicYearService {
         return toResponse(academicYear);
     }
 
+
     /**
-     * Изменяет запланированный учебный год.
-     * Активные и завершённые учебные годы редактировать нельзя.
+     * Изменяет учебный год.
+     * Название можно менять независимо от статуса и связанных данных.
+     * Изменение дат доступно только при отсутствии связанных данных.
      */
     @Transactional
     public AcademicYearResponse update(Long id, UpdateAcademicYearRequest request) {
@@ -223,34 +225,40 @@ public class AcademicYearService {
 
         AcademicYear academicYear = findAcademicYear(id);
 
-        // Черновик можно редактировать независимо от календарного статуса.
-        // Опубликованный учебный год можно изменять только до начала периода.
-        if (!canEdit(academicYear)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Нельзя изменить учебный год: к нему уже привязаны наставнические пары, мероприятия или наставник подтвердил участие."
-            );
-        }
-
         String name = request.name().trim();
-
-        validatePeriod(request.startDate(), request.endDate());
 
         if (academicYearRepository.existsByNameAndIdNot(name, id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Учебный год с таким названием уже существует.");
         }
 
-        if (academicYearRepository.existsOverlappingPeriodExcludingId(id, request.startDate(), request.endDate())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Период учебного года пересекается с другим учебным годом.");
+        // Проверяем, изменились ли даты относительно сохранённых значений.
+        boolean datesChanged = !academicYear.getStartDate().equals(request.startDate()) || !academicYear.getEndDate().equals(request.endDate());
+
+        // Изменять даты можно только при отсутствии связанных данных.
+        if (datesChanged && !canEdit(academicYear)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Нельзя изменить даты учебного года: к нему уже привязаны наставнические пары, мероприятия или наставник подтвердил участие.");
         }
 
+        if (datesChanged) {
+            validatePeriod(request.startDate(), request.endDate());
+
+            if (academicYearRepository.existsOverlappingPeriodExcludingId(id, request.startDate(), request.endDate())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Период учебного года пересекается с другим учебным годом.");
+            }
+
+            academicYear.setStartDate(request.startDate());
+            academicYear.setEndDate(request.endDate());
+        }
+
+        // Название разрешено менять всегда.
         academicYear.setName(name);
-        academicYear.setStartDate(request.startDate());
-        academicYear.setEndDate(request.endDate());
 
         AcademicYear saved = academicYearRepository.save(academicYear);
 
         return toResponse(saved);
     }
+
 
     /**
      * Удаляет учебный год, если он ещё не связан
