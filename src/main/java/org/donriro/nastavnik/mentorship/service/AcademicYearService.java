@@ -316,6 +316,41 @@ public class AcademicYearService {
     }
 
     /**
+     * Возобновляет учебный год, завершённый досрочно.
+     */
+    @Transactional
+    public AcademicYearResponse resume(Long id) {
+        User currentUser = getCurrentUser();
+        requireRegionAdmin(currentUser);
+
+        AcademicYear academicYear = findAcademicYear(id);
+        LocalDate today = LocalDate.now(clock);
+
+        if (!academicYear.isPublished()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя возобновить неопубликованный учебный год.");
+        }
+
+        if (academicYear.getActualEndDate() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Учебный год не был завершён досрочно.");
+        }
+
+        if (!today.isAfter(academicYear.getStartDate()) || today.isAfter(academicYear.getEndDate())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Срок возобновления учебного года истёк.");
+        }
+
+        // Проверяем, не появился ли другой учебный год,
+        // пересекающийся с исходным плановым периодом.
+        if (academicYearRepository.existsOverlappingPeriodExcludingId(id, academicYear.getStartDate(), academicYear.getEndDate())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя возобновить учебный год: его период пересекается с другим учебным годом.");
+        }
+
+        // Отменяем досрочное завершение.
+        academicYear.setActualEndDate(null);
+
+        return toResponse(academicYearRepository.save(academicYear));
+    }
+
+    /**
      * Проверяет, разрешено ли редактирование учебного года.
      * Публикация не ограничивает редактирование, если год ещё не связан
      * с наставническими парами, подтверждённым участием или мероприятиями.
