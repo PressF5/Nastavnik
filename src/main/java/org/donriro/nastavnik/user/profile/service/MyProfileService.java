@@ -1,0 +1,70 @@
+
+package org.donriro.nastavnik.user.profile.service;
+
+import lombok.RequiredArgsConstructor;
+import org.donriro.nastavnik.security.principal.CustomUserDetails;
+import org.donriro.nastavnik.security.service.RefreshTokenService;
+import org.donriro.nastavnik.user.entity.User;
+import org.donriro.nastavnik.user.exception.InvalidCredentialsException;
+import org.donriro.nastavnik.user.profile.dto.ChangeMyPasswordRequest;
+import org.donriro.nastavnik.user.profile.dto.MyProfileResponse;
+import org.donriro.nastavnik.user.profile.dto.UpdateMyProfileRequest;
+import org.donriro.nastavnik.user.repository.UserRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class MyProfileService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenService refreshTokenService;
+
+    public MyProfileResponse getMyProfile(CustomUserDetails principal) {
+        return MyProfileResponse.from(getUser(principal));
+    }
+
+    @Transactional
+    public MyProfileResponse updateMyProfile(CustomUserDetails principal, UpdateMyProfileRequest request) {
+        User user = getUser(principal);
+
+        user.setFirstName(request.firstName().trim());
+        user.setLastName(request.lastName().trim());
+
+        String middleName = request.middleName();
+
+        user.setMiddleName(middleName == null || middleName.isBlank() ? null : middleName.trim());
+
+        user.setBirthDate(request.birthDate());
+
+        return MyProfileResponse.from(user);
+    }
+
+    @Transactional
+    public void changePassword(CustomUserDetails principal, ChangeMyPasswordRequest request) {
+        User user = getUser(principal);
+
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new InvalidCredentialsException("Неверный текущий пароль.");
+        }
+
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Новый пароль должен отличаться от текущего.");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+
+        // После смены пароля отзываем все refresh-токены пользователя.
+        refreshTokenService.revokeAllForUser(user.getId());
+    }
+
+    private User getUser(CustomUserDetails principal) {
+        return userRepository.findById(principal.getUser().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден."));
+    }
+}
