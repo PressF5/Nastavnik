@@ -108,6 +108,12 @@ public class RefreshTokenService {
                 .ifPresent(token -> token.setRevokedAt(Instant.now()));
     }
 
+    @Transactional
+    public void revokeAllForUser(Long userId) {
+        Instant now = Instant.now();
+        refreshTokenRepository.findAllByUserIdAndRevokedAtIsNull(userId).forEach(token -> token.setRevokedAt(now));
+    }
+
     private String generateRawToken() {
         byte[] bytes = new byte[TOKEN_BYTES];
 
