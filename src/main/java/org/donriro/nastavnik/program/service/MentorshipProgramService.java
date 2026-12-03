@@ -93,6 +93,16 @@ public class MentorshipProgramService {
 
         MentorshipProgram savedProgram = programRepository.save(program);
 
+        saveHistory(
+                savedProgram,
+                ProgramChangeEntityType.PROGRAM,
+                savedProgram.getId(),
+                null,
+                createProgramSnapshot(savedProgram),
+                mentor,
+                ProgramChangeAction.CREATED
+        );
+
         return toResponse(savedProgram);
     }
 
@@ -217,7 +227,7 @@ public class MentorshipProgramService {
         Map<String, Object> newProgramValues = createProgramSnapshot(program);
 
         if (!Objects.equals(oldProgramValues, newProgramValues)) {
-            saveHistory(program, ProgramChangeEntityType.PROGRAM, program.getId(), oldProgramValues, newProgramValues, currentUser);
+            saveHistory(program, ProgramChangeEntityType.PROGRAM, program.getId(), oldProgramValues, newProgramValues, currentUser, ProgramChangeAction.UPDATED);
         }
 
         // Записываем изменения каждого этапа отдельно.
@@ -226,7 +236,7 @@ public class MentorshipProgramService {
             Map<String, Object> newValues = createStageSnapshot(stage);
 
             if (!Objects.equals(oldValues, newValues)) {
-                saveHistory(program, ProgramChangeEntityType.STAGE, stage.getId(), oldValues, newValues, currentUser);
+                saveHistory(program, ProgramChangeEntityType.STAGE, stage.getId(), oldValues, newValues, currentUser, ProgramChangeAction.UPDATED);
             }
         }
 
@@ -241,7 +251,7 @@ public class MentorshipProgramService {
 
         values.put("title", program.getTitle());
         values.put("goal", program.getGoal());
-        values.put("startDate", program.getStartDate());
+        values.put("startDate", program.getStartDate() == null ? null : program.getStartDate().toString());
         values.put("endDate", program.getEndDate());
 
         return values;
@@ -258,7 +268,7 @@ public class MentorshipProgramService {
         values.put("directions", stage.getDirections());
         values.put("mentorActivities", stage.getMentorActivities());
         values.put("menteeActivities", stage.getMenteeActivities());
-        values.put("startDate", stage.getStartDate());
+        values.put("startDate", stage.getStartDate() == null ? null : stage.getStartDate().toString());
         values.put("endDate", stage.getEndDate());
         values.put("expectedResults", stage.getExpectedResults());
 
@@ -268,13 +278,21 @@ public class MentorshipProgramService {
     /**
      * Сохраняет запись об изменении ППН или её этапа.
      */
-    private void saveHistory(MentorshipProgram program, ProgramChangeEntityType entityType, Long entityId, Map<String, Object> oldValues, Map<String, Object> newValues, User changedBy) {
+    private void saveHistory(
+            MentorshipProgram program,
+            ProgramChangeEntityType entityType,
+            Long entityId,
+            Map<String, Object> oldValues,
+            Map<String, Object> newValues,
+            User changedBy,
+            ProgramChangeAction action
+    ) {
         ProgramChangeHistory history = new ProgramChangeHistory();
 
         history.setProgram(program);
         history.setEntityType(entityType);
         history.setEntityId(entityId);
-        history.setAction(ProgramChangeAction.UPDATED);
+        history.setAction(action);
         history.setOldValues(oldValues);
         history.setNewValues(newValues);
         history.setChangedBy(changedBy);
