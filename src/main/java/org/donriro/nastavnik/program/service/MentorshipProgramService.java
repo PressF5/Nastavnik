@@ -6,6 +6,8 @@ import org.donriro.nastavnik.mentorship.entity.Mentorship;
 import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
 import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
+import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
+import org.donriro.nastavnik.program.dto.response.ProgramStageResponse;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
 import org.donriro.nastavnik.program.entity.ProgramStage;
 import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
@@ -39,7 +41,7 @@ public class MentorshipProgramService {
      * Одновременно создаёт три обязательных этапа программы.
      */
     @Transactional
-    public MentorshipProgram create(Long mentorshipId, CreateMentorshipProgramRequest request) {
+    public MentorshipProgramResponse create(Long mentorshipId, CreateMentorshipProgramRequest request) {
         User mentor = getCurrentUser();
 
         requireRole(mentor, RoleCode.MENTOR);
@@ -84,7 +86,34 @@ public class MentorshipProgramService {
         // Создаём три обязательных этапа.
         program.setStages(createDefaultStages(program));
 
-        return programRepository.save(program);
+        programRepository.save(program);
+
+        return toResponse(programRepository.save(program));
+    }
+
+    @Transactional(readOnly = true)
+    public MentorshipProgramResponse getByMentorship(Long mentorshipId) {
+        User currentUser = getCurrentUser();
+
+        requireActiveAccount(currentUser);
+
+        if (currentUser.getRole() == null || (currentUser.getRole().getCode() != RoleCode.MENTOR && currentUser.getRole().getCode() != RoleCode.MENTEE)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для просмотра ППН.");
+        }
+
+        MentorshipProgram program = programRepository.findByMentorship_Id(mentorshipId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН для этого назначения не найдена."));
+
+        Mentorship mentorship = program.getMentorship();
+
+        boolean isMentor = mentorship.getMentor().getId().equals(currentUser.getId());
+        boolean isMentee = mentorship.getMentee().getId().equals(currentUser.getId());
+
+        if (!isMentor && !isMentee) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ППН.");
+        }
+
+        return toResponse(program);
     }
 
     /**
@@ -156,5 +185,35 @@ public class MentorshipProgramService {
         return String.join(" ", user.getLastName(), user.getFirstName(), user.getMiddleName() == null ? "" : user.getMiddleName())
                 .trim()
                 .replaceAll("\\s+", " ");
+    }
+
+    private MentorshipProgramResponse toResponse(MentorshipProgram program) {
+        return new MentorshipProgramResponse(
+                program.getId(),
+                program.getMentorship().getId(),
+                program.getTitle(),
+                program.getGoal(),
+                program.getStartDate(),
+                program.getEndDate(),
+                program.getStatus(),
+                program.getCuratorName(),
+                program.getCreatedAt(),
+                program.getUpdatedAt(),
+                program.getStages().stream()
+                        .map(stage -> new ProgramStageResponse(
+                                stage.getId(),
+                                stage.getStageType(),
+                                stage.getTitle(),
+                                stage.getDescription(),
+                                stage.getDirections(),
+                                stage.getMentorActivities(),
+                                stage.getMenteeActivities(),
+                                stage.getStartDate(),
+                                stage.getEndDate(),
+                                stage.getExpectedResults(),
+                                stage.getSortOrder()
+                        ))
+                        .toList()
+        );
     }
 }
