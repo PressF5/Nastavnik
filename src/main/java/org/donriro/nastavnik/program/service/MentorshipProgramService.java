@@ -252,7 +252,7 @@ public class MentorshipProgramService {
         values.put("title", program.getTitle());
         values.put("goal", program.getGoal());
         values.put("startDate", program.getStartDate() == null ? null : program.getStartDate().toString());
-        values.put("endDate", program.getEndDate());
+        values.put("endDate", program.getEndDate() == null ? null : program.getEndDate().toString());
 
         return values;
     }
@@ -269,7 +269,7 @@ public class MentorshipProgramService {
         values.put("mentorActivities", stage.getMentorActivities());
         values.put("menteeActivities", stage.getMenteeActivities());
         values.put("startDate", stage.getStartDate() == null ? null : stage.getStartDate().toString());
-        values.put("endDate", stage.getEndDate());
+        values.put("endDate", stage.getEndDate() == null ? null : stage.getEndDate().toString());
         values.put("expectedResults", stage.getExpectedResults());
 
         return values;
