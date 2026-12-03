@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -46,7 +47,7 @@ public class MentorshipProgramService {
 
         // Находим только ту пару, в которой текущий пользователь является наставником.
         Mentorship mentorship = mentorshipRepository
-                .findByIdAndMentor_Id(mentorshipId, mentor.getId())
+                .findByIdAndMentor_IdForUpdate(mentorshipId, mentor.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Назначение наставничества не найдено."));
 
         if (mentorship.getStatus() != MentorshipStatus.ACCEPTED) {
@@ -90,10 +91,13 @@ public class MentorshipProgramService {
      * Создаёт стандартную структуру из трёх этапов.
      */
     private List<ProgramStage> createDefaultStages(MentorshipProgram program) {
-        return List.of(
-                createStage(program, ProgramStageType.ADAPTATION, "Адаптационный этап", 1),
-                createStage(program, ProgramStageType.MAIN, "Основной этап", 2),
-                createStage(program, ProgramStageType.CONTROL_EVALUATION, "Контрольно-оценочный этап", 3));
+
+        List<ProgramStage> stages = new ArrayList<>();
+        stages.add(createStage(program, ProgramStageType.ADAPTATION, "Адаптационный этап", 1));
+        stages.add(createStage(program, ProgramStageType.MAIN, "Основной этап", 2));
+        stages.add(createStage(program, ProgramStageType.CONTROL_EVALUATION, "Контрольно-оценочный этап", 3));
+
+        return stages;
     }
 
     private ProgramStage createStage(MentorshipProgram program, ProgramStageType stageType, String title, int sortOrder) {

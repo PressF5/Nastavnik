@@ -1,10 +1,12 @@
 package org.donriro.nastavnik.mentorship.repository;
 
+import jakarta.persistence.LockModeType;
 import org.donriro.nastavnik.mentorship.entity.Mentorship;
 import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -247,4 +249,20 @@ public interface MentorshipRepository extends JpaRepository<Mentorship, Long> {
      * Проверяет, связан ли наставник с наставляемым из указанной ОО.
      */
     boolean existsByMentor_IdAndMentee_EducationalOrganization_Id(Long mentorId, Long organizationId);
+
+    /**
+     * Находит назначение наставничества и блокирует его
+     * на время создания ППН.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT m
+        FROM Mentorship m
+        WHERE m.id = :mentorshipId
+          AND m.mentor.id = :mentorId
+        """)
+    Optional<Mentorship> findByIdAndMentor_IdForUpdate(
+            @Param("mentorshipId") Long mentorshipId,
+            @Param("mentorId") Long mentorId
+    );
 }
