@@ -6,6 +6,7 @@ import org.donriro.nastavnik.mentorship.entity.Mentorship;
 import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
 import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
+import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramStageResponse;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
@@ -26,7 +27,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -117,6 +120,130 @@ public class MentorshipProgramService {
     }
 
     /**
+     * Обновляет основные данные ППН и содержание трёх этапов.
+     */
+    @Transactional
+    public MentorshipProgramResponse update(Long programId, UpdateMentorshipProgramRequest request) {
+        User currentUser = getCurrentUser();
+
+        requireActiveAccount(currentUser);
+
+        if (currentUser.getRole() == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для редактирования ППН.");
+        }
+
+        RoleCode roleCode = currentUser.getRole().getCode();
+
+        boolean isMentor = roleCode == RoleCode.MENTOR;
+        boolean isMentee = roleCode == RoleCode.MENTEE;
+
+        if (!isMentor && !isMentee) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для редактирования ППН.");
+        }
+
+        MentorshipProgram program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+
+        Mentorship mentorship = program.getMentorship();
+
+        boolean belongsToMentor = mentorship.getMentor().getId().equals(currentUser.getId());
+        boolean belongsToMentee = mentorship.getMentee().getId().equals(currentUser.getId());
+
+        if ((isMentor && !belongsToMentor) || (isMentee && !belongsToMentee)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к редактированию этой ППН.");
+        }
+
+        if (program.getStatus() == ProgramStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Завершённую ППН нельзя редактировать.");
+        }
+
+        if (program.getStatus() == ProgramStatus.PENDING_MENTEE_APPROVAL) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Редактирование временно недоступно, пока ППН ожидает решения наставляемого.");
+        }
+
+        if ((program.getStatus() == ProgramStatus.DRAFT || program.getStatus() == ProgramStatus.REVISION_REQUIRED) && !isMentor) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "На этом этапе редактировать ППН может только наставник.");
+        }
+
+        validateProgramDates(request.startDate(), request.endDate(), mentorship.getAcademicYear());
+
+        // Проверяем, что переданы именно существующие три этапа.
+        if (request.stages().size() != program.getStages().size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Необходимо передать все этапы программы.");
+        }
+
+        Set<Long> updatedStageIds = new HashSet<>();
+
+        for (UpdateMentorshipProgramRequest.StageUpdate stageRequest : request.stages()) {
+
+            if (!updatedStageIds.add(stageRequest.id())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Этап программы передан повторно.");
+            }
+
+            ProgramStage stage = program.getStages().stream()
+                    .filter(item -> item.getId().equals(stageRequest.id()))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Передан неизвестный этап программы."));
+
+            validateStageDates(stageRequest.startDate(), stageRequest.endDate(), request.startDate(), request.endDate());
+
+            stage.setTitle(stageRequest.title().trim());
+            stage.setDescription(stageRequest.description());
+            stage.setDirections(stageRequest.directions());
+            stage.setMentorActivities(stageRequest.mentorActivities());
+            stage.setMenteeActivities(stageRequest.menteeActivities());
+            stage.setStartDate(stageRequest.startDate());
+            stage.setEndDate(stageRequest.endDate());
+            stage.setExpectedResults(stageRequest.expectedResults());
+        }
+
+        program.setTitle(request.title().trim());
+        program.setGoal(request.goal().trim());
+        program.setStartDate(request.startDate());
+        program.setEndDate(request.endDate());
+
+        return toResponse(program);
+    }
+
+    /**
+     * Проверяет период ППН относительно учебного года.
+     */
+    private void validateProgramDates(LocalDate startDate, LocalDate endDate, AcademicYear academicYear) {
+        LocalDate academicYearEnd = academicYear.getActualEndDate() != null
+                ? academicYear.getActualEndDate()
+                : academicYear.getEndDate();
+
+        if (endDate.isBefore(startDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Дата окончания ППН не может быть раньше даты начала.");
+        }
+
+        if (startDate.isBefore(academicYear.getStartDate()) || endDate.isAfter(academicYearEnd)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Период ППН должен находиться внутри периода учебного года.");
+        }
+    }
+
+    /**
+     * Проверяет период этапа относительно периода ППН.
+     */
+    private void validateStageDates(LocalDate startDate, LocalDate endDate, LocalDate programStartDate, LocalDate programEndDate) {
+        if ((startDate == null) != (endDate == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для этапа необходимо указать обе даты или оставить обе даты пустыми.");
+        }
+
+        if (startDate == null) {
+            return;
+        }
+
+        if (endDate.isBefore(startDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Дата окончания этапа не может быть раньше даты начала.");
+        }
+
+        if (startDate.isBefore(programStartDate) || endDate.isAfter(programEndDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Период этапа должен находиться внутри периода ППН.");
+        }
+    }
+
+    /**
      * Создаёт стандартную структуру из трёх этапов.
      */
     private List<ProgramStage> createDefaultStages(MentorshipProgram program) {
@@ -143,20 +270,7 @@ public class MentorshipProgramService {
      * Проверяет, что период ППН находится внутри периода учебного года.
      */
     private void validateProgramDates(CreateMentorshipProgramRequest request, AcademicYear academicYear) {
-        LocalDate startDate = request.startDate();
-        LocalDate endDate = request.endDate();
-
-        LocalDate academicYearEnd = academicYear.getActualEndDate() != null
-                ? academicYear.getActualEndDate()
-                : academicYear.getEndDate();
-
-        if (endDate.isBefore(startDate)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Дата окончания ППН не может быть раньше даты начала.");
-        }
-
-        if (startDate.isBefore(academicYear.getStartDate()) || endDate.isAfter(academicYearEnd)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Период ППН должен находиться внутри периода учебного года.");
-        }
+        validateProgramDates(request.startDate(), request.endDate(), academicYear);
     }
 
     private User getCurrentUser() {

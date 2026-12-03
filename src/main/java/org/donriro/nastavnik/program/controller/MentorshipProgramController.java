@@ -3,6 +3,7 @@ package org.donriro.nastavnik.program.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
+import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
 import org.donriro.nastavnik.program.service.MentorshipProgramService;
 import org.springframework.http.HttpStatus;
@@ -35,5 +36,14 @@ public class MentorshipProgramController {
     @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
     public ResponseEntity<MentorshipProgramResponse> getByMentorship(@PathVariable Long mentorshipId) {
         return ResponseEntity.ok(programService.getByMentorship(mentorshipId));
+    }
+
+    /**
+     * Обновляет ППН и её этапы.
+     */
+    @PutMapping("/api/mentorship-programs/{programId}")
+    @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
+    public ResponseEntity<MentorshipProgramResponse> update(@PathVariable Long programId, @Valid @RequestBody UpdateMentorshipProgramRequest request) {
+        return ResponseEntity.ok(programService.update(programId, request));
     }
 }
