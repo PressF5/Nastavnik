@@ -86,9 +86,9 @@ public class MentorshipProgramService {
         // Создаём три обязательных этапа.
         program.setStages(createDefaultStages(program));
 
-        programRepository.save(program);
+        MentorshipProgram savedProgram = programRepository.save(program);
 
-        return toResponse(programRepository.save(program));
+        return toResponse(savedProgram);
     }
 
     @Transactional(readOnly = true)
