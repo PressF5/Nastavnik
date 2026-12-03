@@ -107,3 +107,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/035-create-mentorship-program.sql
+
+  - include:
+      file: db/changelog/036-create-program-change-history.sql

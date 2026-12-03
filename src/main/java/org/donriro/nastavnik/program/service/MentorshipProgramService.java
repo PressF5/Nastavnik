@@ -10,8 +10,12 @@ import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramStageResponse;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
+import org.donriro.nastavnik.program.entity.ProgramChangeHistory;
 import org.donriro.nastavnik.program.entity.ProgramStage;
 import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
+import org.donriro.nastavnik.program.repository.ProgramChangeHistoryRepository;
+import org.donriro.nastavnik.program.status.ProgramChangeAction;
+import org.donriro.nastavnik.program.status.ProgramChangeEntityType;
 import org.donriro.nastavnik.program.status.ProgramStageType;
 import org.donriro.nastavnik.program.status.ProgramStatus;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
@@ -26,10 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -38,6 +39,7 @@ public class MentorshipProgramService {
 
     private final MentorshipRepository mentorshipRepository;
     private final MentorshipProgramRepository programRepository;
+    private final ProgramChangeHistoryRepository historyRepository;
 
     /**
      * Создаёт ППН для действующей пары наставничества.
@@ -144,6 +146,15 @@ public class MentorshipProgramService {
         MentorshipProgram program = programRepository.findByIdForUpdate(programId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
 
+        // Сохраняем исходное состояние до внесения изменений.
+        Map<String, Object> oldProgramValues = createProgramSnapshot(program);
+
+        Map<Long, Map<String, Object>> oldStageValues = new LinkedHashMap<>();
+
+        for (ProgramStage stage : program.getStages()) {
+            oldStageValues.put(stage.getId(), createStageSnapshot(stage));
+        }
+
         Mentorship mentorship = program.getMentorship();
 
         boolean belongsToMentor = mentorship.getMentor().getId().equals(currentUser.getId());
@@ -202,7 +213,73 @@ public class MentorshipProgramService {
         program.setStartDate(request.startDate());
         program.setEndDate(request.endDate());
 
+        // Записываем изменения программы.
+        Map<String, Object> newProgramValues = createProgramSnapshot(program);
+
+        if (!Objects.equals(oldProgramValues, newProgramValues)) {
+            saveHistory(program, ProgramChangeEntityType.PROGRAM, program.getId(), oldProgramValues, newProgramValues, currentUser);
+        }
+
+        // Записываем изменения каждого этапа отдельно.
+        for (ProgramStage stage : program.getStages()) {
+            Map<String, Object> oldValues = oldStageValues.get(stage.getId());
+            Map<String, Object> newValues = createStageSnapshot(stage);
+
+            if (!Objects.equals(oldValues, newValues)) {
+                saveHistory(program, ProgramChangeEntityType.STAGE, stage.getId(), oldValues, newValues, currentUser);
+            }
+        }
+
         return toResponse(program);
+    }
+
+    /**
+     * Формирует снимок основных полей ППН.
+     */
+    private Map<String, Object> createProgramSnapshot(MentorshipProgram program) {
+        Map<String, Object> values = new LinkedHashMap<>();
+
+        values.put("title", program.getTitle());
+        values.put("goal", program.getGoal());
+        values.put("startDate", program.getStartDate());
+        values.put("endDate", program.getEndDate());
+
+        return values;
+    }
+
+    /**
+     * Формирует снимок полей этапа.
+     */
+    private Map<String, Object> createStageSnapshot(ProgramStage stage) {
+        Map<String, Object> values = new LinkedHashMap<>();
+
+        values.put("title", stage.getTitle());
+        values.put("description", stage.getDescription());
+        values.put("directions", stage.getDirections());
+        values.put("mentorActivities", stage.getMentorActivities());
+        values.put("menteeActivities", stage.getMenteeActivities());
+        values.put("startDate", stage.getStartDate());
+        values.put("endDate", stage.getEndDate());
+        values.put("expectedResults", stage.getExpectedResults());
+
+        return values;
+    }
+
+    /**
+     * Сохраняет запись об изменении ППН или её этапа.
+     */
+    private void saveHistory(MentorshipProgram program, ProgramChangeEntityType entityType, Long entityId, Map<String, Object> oldValues, Map<String, Object> newValues, User changedBy) {
+        ProgramChangeHistory history = new ProgramChangeHistory();
+
+        history.setProgram(program);
+        history.setEntityType(entityType);
+        history.setEntityId(entityId);
+        history.setAction(ProgramChangeAction.UPDATED);
+        history.setOldValues(oldValues);
+        history.setNewValues(newValues);
+        history.setChangedBy(changedBy);
+
+        historyRepository.save(history);
     }
 
     /**
