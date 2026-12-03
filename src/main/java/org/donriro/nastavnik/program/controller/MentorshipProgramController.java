@@ -5,11 +5,14 @@ import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
+import org.donriro.nastavnik.program.dto.response.ProgramChangeHistoryResponse;
 import org.donriro.nastavnik.program.service.MentorshipProgramService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -45,5 +48,14 @@ public class MentorshipProgramController {
     @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
     public ResponseEntity<MentorshipProgramResponse> update(@PathVariable Long programId, @Valid @RequestBody UpdateMentorshipProgramRequest request) {
         return ResponseEntity.ok(programService.update(programId, request));
+    }
+
+    /**
+     * Возвращает историю изменений ППН.
+     */
+    @GetMapping("/api/mentorship-programs/{programId}/history")
+    @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
+    public ResponseEntity<List<ProgramChangeHistoryResponse>> getHistory(@PathVariable Long programId) {
+        return ResponseEntity.ok(programService.getHistory(programId));
     }
 }

@@ -8,6 +8,7 @@ import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
+import org.donriro.nastavnik.program.dto.response.ProgramChangeHistoryResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramStageResponse;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
 import org.donriro.nastavnik.program.entity.ProgramChangeHistory;
@@ -129,6 +130,54 @@ public class MentorshipProgramService {
         }
 
         return toResponse(program);
+    }
+
+    /**
+     * Возвращает историю изменений ППН.
+     * Доступна только наставнику и наставляемому конкретной пары.
+     */
+    @Transactional(readOnly = true)
+    public List<ProgramChangeHistoryResponse> getHistory(Long programId) {
+        User currentUser = getCurrentUser();
+
+        requireActiveAccount(currentUser);
+
+        RoleCode roleCode = currentUser.getRole() != null ? currentUser.getRole().getCode() : null;
+
+        if (roleCode != RoleCode.MENTOR && roleCode != RoleCode.MENTEE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для просмотра истории ППН.");
+        }
+
+        MentorshipProgram program = programRepository.findById(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."
+                ));
+
+        Mentorship mentorship = program.getMentorship();
+
+        boolean isMentor = mentorship.getMentor().getId().equals(currentUser.getId());
+        boolean isMentee = mentorship.getMentee().getId().equals(currentUser.getId());
+
+        if (!isMentor && !isMentee) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "У вас нет доступа к истории этой ППН."
+            );
+        }
+
+        return historyRepository
+                .findAllByProgram_IdOrderByCreatedAtDesc(programId)
+                .stream()
+                .map(history -> new ProgramChangeHistoryResponse(
+                        history.getId(),
+                        history.getEntityType(),
+                        history.getEntityId(),
+                        history.getAction(),
+                        history.getOldValues(),
+                        history.getNewValues(),
+                        buildFullName(history.getChangedBy()),
+                        history.getCreatedAt()
+                ))
+                .toList();
     }
 
     /**
