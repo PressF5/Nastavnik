@@ -1,6 +1,8 @@
 package org.donriro.nastavnik.program.service;
 
 import lombok.RequiredArgsConstructor;
+import org.donriro.nastavnik.notification.service.NotificationService;
+import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.program.dto.request.ReviewMentorshipProgramRequest;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
 import org.donriro.nastavnik.program.entity.ProgramApproval;
@@ -27,6 +29,7 @@ public class MentorshipProgramApprovalService {
 
     private final MentorshipProgramRepository programRepository;
     private final ProgramApprovalRepository approvalRepository;
+    private final NotificationService notificationService;
 
     /**
      * Наставник отправляет новую или исправленную ППН
@@ -53,6 +56,17 @@ public class MentorshipProgramApprovalService {
         saveApproval(program, mentor, ProgramApprovalSide.MENTOR, ProgramApprovalDecision.APPROVED, null);
 
         program.setStatus(ProgramStatus.PENDING_MENTEE_APPROVAL);
+
+        // Уведомляем наставляемого о необходимости согласовать ППН.
+        notificationService.create(
+                program.getMentorship().getMentee(),
+                mentor,
+                NotificationType.PROGRAM_APPROVAL_REQUIRED,
+                "Требуется согласование ППН",
+                "Наставник отправил вам программу наставничества на согласование.",
+                "PROGRAM",
+                program.getId()
+        );
     }
 
     /**
@@ -86,8 +100,30 @@ public class MentorshipProgramApprovalService {
 
         if (request.decision() == ProgramApprovalDecision.APPROVED) {
             program.setStatus(ProgramStatus.IN_PROGRESS);
+
+            // Уведомляем наставника об утверждении ППН.
+            notificationService.create(
+                    program.getMentorship().getMentor(),
+                    mentee,
+                    NotificationType.PROGRAM_UPDATED,
+                    "ППН согласована",
+                    "Наставляемый согласовал программу наставничества. Можно приступать к её реализации.",
+                    "PROGRAM",
+                    program.getId()
+            );
         } else {
             program.setStatus(ProgramStatus.REVISION_REQUIRED);
+
+            // Уведомляем наставника о возврате ППН на доработку.
+            notificationService.create(
+                    program.getMentorship().getMentor(),
+                    mentee,
+                    NotificationType.PROGRAM_REVISION_REQUIRED,
+                    "ППН возвращена на доработку",
+                    "Наставляемый вернул программу на доработку. Комментарий: " + comment,
+                    "PROGRAM",
+                    program.getId()
+            );
         }
     }
 
