@@ -122,3 +122,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/040-create-program-task-material.sql
+
+  - include:
+      file: db/changelog/041-update-program-change-history-entity-types.sql

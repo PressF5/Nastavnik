@@ -68,6 +68,7 @@ public class ProgramTaskMaterialService {
         requireEditableTask(task);
 
         ProgramTaskMaterialType type = resolveMaterialType(actor);
+        requireActorIsPairParticipant(task, actor, type);
         validateUrl(request.url());
 
         ProgramTaskMaterial material = new ProgramTaskMaterial();
@@ -210,6 +211,32 @@ public class ProgramTaskMaterialService {
 
         if (material.getMaterialType() != expectedType) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для изменения этого типа материала.");
+        }
+
+        requireActorIsPairParticipant(material.getTask(), actor, expectedType);
+    }
+
+    /**
+     * Проверяет, что пользователь является соответствующим участником
+     * именно той пары, к которой относится задача.
+     */
+    private void requireActorIsPairParticipant(ProgramTask task, User actor, ProgramTaskMaterialType type) {
+        Long expectedUserId;
+
+        if (type == ProgramTaskMaterialType.REFERENCE) {
+            expectedUserId = task.getProgram()
+                    .getMentorship()
+                    .getMentor()
+                    .getId();
+        } else {
+            expectedUserId = task.getProgram()
+                    .getMentorship()
+                    .getMentee()
+                    .getId();
+        }
+
+        if (!expectedUserId.equals(actor.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Вы не являетесь соответствующим участником этой пары наставничества.");
         }
     }
 
