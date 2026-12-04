@@ -5,6 +5,8 @@ import org.donriro.nastavnik.mentorship.entity.AcademicYear;
 import org.donriro.nastavnik.mentorship.entity.Mentorship;
 import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
 import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
+import org.donriro.nastavnik.notification.service.NotificationService;
+import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
@@ -41,6 +43,7 @@ public class MentorshipProgramService {
     private final MentorshipRepository mentorshipRepository;
     private final MentorshipProgramRepository programRepository;
     private final ProgramChangeHistoryRepository historyRepository;
+    private final NotificationService notificationService;
 
     /**
      * Создаёт ППН для действующей пары наставничества.
@@ -273,10 +276,24 @@ public class MentorshipProgramService {
         program.setEndDate(request.endDate());
 
         // Записываем изменения программы.
+        // Определяем, были ли фактические изменения.
+        boolean hasChanges = false;
+
+        // Записываем изменения основных данных программы.
         Map<String, Object> newProgramValues = createProgramSnapshot(program);
 
         if (!Objects.equals(oldProgramValues, newProgramValues)) {
-            saveHistory(program, ProgramChangeEntityType.PROGRAM, program.getId(), oldProgramValues, newProgramValues, currentUser, ProgramChangeAction.UPDATED);
+            saveHistory(
+                    program,
+                    ProgramChangeEntityType.PROGRAM,
+                    program.getId(),
+                    oldProgramValues,
+                    newProgramValues,
+                    currentUser,
+                    ProgramChangeAction.UPDATED
+            );
+
+            hasChanges = true;
         }
 
         // Записываем изменения каждого этапа отдельно.
@@ -285,8 +302,40 @@ public class MentorshipProgramService {
             Map<String, Object> newValues = createStageSnapshot(stage);
 
             if (!Objects.equals(oldValues, newValues)) {
-                saveHistory(program, ProgramChangeEntityType.STAGE, stage.getId(), oldValues, newValues, currentUser, ProgramChangeAction.UPDATED);
+                saveHistory(
+                        program,
+                        ProgramChangeEntityType.STAGE,
+                        stage.getId(),
+                        oldValues,
+                        newValues,
+                        currentUser,
+                        ProgramChangeAction.UPDATED
+                );
+
+                hasChanges = true;
             }
+        }
+
+        // Уведомляем второго участника только при реальных изменениях
+        // уже согласованной программы.
+        if (hasChanges && program.getStatus() == ProgramStatus.IN_PROGRESS) {
+            User recipient = isMentor
+                    ? mentorship.getMentee()
+                    : mentorship.getMentor();
+
+            String message = isMentor
+                    ? "Наставник внёс изменения в программу наставничества."
+                    : "Наставляемый внёс изменения в программу наставничества.";
+
+            notificationService.create(
+                    recipient,
+                    currentUser,
+                    NotificationType.PROGRAM_UPDATED,
+                    "Изменения в программе наставничества",
+                    message,
+                    "PROGRAM",
+                    program.getId()
+            );
         }
 
         return toResponse(program);

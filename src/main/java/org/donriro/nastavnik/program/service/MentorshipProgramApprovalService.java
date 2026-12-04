@@ -105,7 +105,7 @@ public class MentorshipProgramApprovalService {
             notificationService.create(
                     program.getMentorship().getMentor(),
                     mentee,
-                    NotificationType.PROGRAM_UPDATED,
+                    NotificationType.PROGRAM_APPROVED,
                     "ППН согласована",
                     "Наставляемый согласовал программу наставничества. Можно приступать к её реализации.",
                     "PROGRAM",
