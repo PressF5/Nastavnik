@@ -23,9 +23,12 @@ public enum NotificationType {
     TASK_MATERIAL_DELETED,
 
     // Профессиональные дефициты
+    DEFICIT_CREATED,
+    DEFICIT_UPDATED,
     DEFICIT_REVIEW_REQUIRED,
     DEFICIT_REVISION_REQUIRED,
     DEFICIT_APPROVED,
+    DEFICIT_REJECTED,
 
     // Мероприятия
     EVENT_CREATED,

@@ -7,7 +7,9 @@ import org.donriro.nastavnik.program.dto.request.ReviewMentorshipProgramRequest;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
 import org.donriro.nastavnik.program.entity.ProgramApproval;
 import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
+import org.donriro.nastavnik.program.repository.ProfessionalDeficitRepository;
 import org.donriro.nastavnik.program.repository.ProgramApprovalRepository;
+import org.donriro.nastavnik.program.status.ProfessionalDeficitStatus;
 import org.donriro.nastavnik.program.status.ProgramApprovalDecision;
 import org.donriro.nastavnik.program.status.ProgramApprovalSide;
 import org.donriro.nastavnik.program.status.ProgramStatus;
@@ -22,6 +24,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -30,6 +34,7 @@ public class MentorshipProgramApprovalService {
     private final MentorshipProgramRepository programRepository;
     private final ProgramApprovalRepository approvalRepository;
     private final NotificationService notificationService;
+    private final ProfessionalDeficitRepository deficitRepository;
 
     /**
      * Наставник отправляет новую или исправленную ППН
@@ -50,6 +55,14 @@ public class MentorshipProgramApprovalService {
 
         if (program.getStatus() != ProgramStatus.DRAFT && program.getStatus() != ProgramStatus.REVISION_REQUIRED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Отправить ППН на утверждение можно только из статуса черновика или после возврата на доработку.");
+        }
+
+        boolean hasUnreviewedDeficits = deficitRepository.existsByProgram_IdAndStatusIn(
+                programId,
+                List.of(ProfessionalDeficitStatus.PENDING_REVIEW, ProfessionalDeficitStatus.REVISION_REQUIRED));
+
+        if (hasUnreviewedDeficits) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Перед отправкой ППН на согласование необходимо рассмотреть все профессиональные дефициты.");
         }
 
         // Фиксируем решение наставника в журнале.

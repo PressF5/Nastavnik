@@ -125,3 +125,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/041-update-program-change-history-entity-types.sql
+
+  - include:
+      file: db/changelog/042-create-professional-deficit.sql
