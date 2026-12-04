@@ -78,4 +78,8 @@ public class ProgramTask extends BaseEntity {
     @OneToMany(mappedBy = "task", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("createdAt ASC")
     private List<ProgramTaskDeficit> deficitLinks = new ArrayList<>();
+
+    @OneToMany(mappedBy = "task", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("createdAt ASC")
+    private List<ProgramTaskEvent> eventLinks = new ArrayList<>();
 }

@@ -131,3 +131,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/043-create-program-task-deficit.sql
+
+  - include:
+      file: db/changelog/044-create-program-event.sql

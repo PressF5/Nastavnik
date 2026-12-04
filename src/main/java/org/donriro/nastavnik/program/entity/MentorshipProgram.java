@@ -70,4 +70,8 @@ public class MentorshipProgram extends BaseEntity {
     @OneToMany(mappedBy = "program", cascade = CascadeType.ALL)
     @OrderBy("createdAt ASC")
     private List<ProgramApproval> approvals = new ArrayList<>();
+
+    @OneToMany(mappedBy = "program", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("createdAt ASC")
+    private List<ProgramEvent> events = new ArrayList<>();
 }

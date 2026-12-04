@@ -47,13 +47,19 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
     /**
      * Находит задачу в указанной ППН и блокирует её на время изменения.
      */
+    @EntityGraph(attributePaths = {
+            "stage",
+            "createdBy",
+            "deficitLinks",
+            "deficitLinks.deficit"
+    })
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-        SELECT t
-        FROM ProgramTask t
-        WHERE t.id = :taskId
-          AND t.program.id = :programId
-        """)
+    SELECT t
+    FROM ProgramTask t
+    WHERE t.id = :taskId
+      AND t.program.id = :programId
+    """)
     Optional<ProgramTask> findByIdAndProgramIdForUpdate(@Param("programId") Long programId, @Param("taskId") Long taskId);
 
     /**
