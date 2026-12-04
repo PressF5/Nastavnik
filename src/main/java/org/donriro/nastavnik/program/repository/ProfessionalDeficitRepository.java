@@ -20,4 +20,7 @@ public interface ProfessionalDeficitRepository extends JpaRepository<Professiona
     Optional<ProfessionalDeficit> findByIdAndProgram_Id(Long id, Long programId);
 
     boolean existsByProgram_IdAndStatusIn(Long programId, Collection<ProfessionalDeficitStatus> statuses);
+
+    @EntityGraph(attributePaths = "createdBy")
+    List<ProfessionalDeficit> findAllByIdInAndProgram_IdAndStatus(Collection<Long> ids, Long programId, ProfessionalDeficitStatus status);
 }

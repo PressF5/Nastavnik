@@ -6,12 +6,11 @@ import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.program.dto.request.CreateProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.ReviewProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateProgramTaskResultRequest;
+import org.donriro.nastavnik.program.dto.response.ProgramTaskDeficitResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskResponse;
-import org.donriro.nastavnik.program.entity.MentorshipProgram;
-import org.donriro.nastavnik.program.entity.ProgramChangeHistory;
-import org.donriro.nastavnik.program.entity.ProgramStage;
-import org.donriro.nastavnik.program.entity.ProgramTask;
+import org.donriro.nastavnik.program.entity.*;
 import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
+import org.donriro.nastavnik.program.repository.ProfessionalDeficitRepository;
 import org.donriro.nastavnik.program.repository.ProgramChangeHistoryRepository;
 import org.donriro.nastavnik.program.repository.ProgramTaskRepository;
 import org.donriro.nastavnik.program.status.*;
@@ -40,6 +39,7 @@ public class ProgramTaskService {
     private final MentorshipProgramRepository programRepository;
     private final ProgramChangeHistoryRepository historyRepository;
     private final NotificationService notificationService;
+    private final ProfessionalDeficitRepository deficitRepository;
 
     /**
      * Создаёт задачу в конкретном этапе ППН.
@@ -70,6 +70,8 @@ public class ProgramTaskService {
 
         validateTaskDates(request, program, stage);
 
+        List<ProfessionalDeficit> selectedDeficits = resolveApprovedDeficits(programId, request.deficitIds());
+
         ProgramTask task = new ProgramTask();
         task.setProgram(program);
         task.setStage(stage);
@@ -84,6 +86,15 @@ public class ProgramTaskService {
         task.setExpectedResult(request.expectedResult().trim());
         task.setStatus(ProgramTaskStatus.PLANNED);
         task.setCreatedBy(mentor);
+
+        // Привязываем к задаче согласованные профессиональные дефициты.
+        for (ProfessionalDeficit deficit : selectedDeficits) {
+            ProgramTaskDeficit link = new ProgramTaskDeficit();
+            link.setTask(task);
+            link.setDeficit(deficit);
+
+            task.getDeficitLinks().add(link);
+        }
 
         ProgramTask savedTask = taskRepository.save(task);
 
@@ -277,6 +288,33 @@ public class ProgramTaskService {
         return toResponse(task);
     }
 
+    /**
+     * Проверяет, что все указанные дефициты принадлежат этой ППН
+     * и уже согласованы наставником.
+     */
+    private List<ProfessionalDeficit> resolveApprovedDeficits(Long programId, List<Long> deficitIds) {
+        if (deficitIds == null || deficitIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> uniqueIds = deficitIds.stream()
+                .distinct()
+                .toList();
+
+        if (uniqueIds.size() != deficitIds.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Список профессиональных дефицитов содержит повторяющиеся идентификаторы.");
+        }
+
+        List<ProfessionalDeficit> deficits =
+                deficitRepository.findAllByIdInAndProgram_IdAndStatus(uniqueIds, programId, ProfessionalDeficitStatus.APPROVED);
+
+        if (deficits.size() != uniqueIds.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Один или несколько дефицитов не найдены в этой ППН либо ещё не согласованы.");
+        }
+
+        return deficits;
+    }
+
     private ProgramTask findTaskForUpdate(Long programId, Long taskId) {
         return taskRepository.findByIdAndProgramIdForUpdate(programId, taskId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ППН."));
@@ -385,6 +423,12 @@ public class ProgramTaskService {
         values.put("dueDate", task.getDueDate().toString());
         values.put("expectedResult", task.getExpectedResult());
         values.put("status", task.getStatus().name());
+        values.put("deficits", task.getDeficitLinks()
+                        .stream()
+                        .map(link -> Map.of(
+                                "id", link.getDeficit().getId(),
+                                "title", link.getDeficit().getTitle()))
+                        .toList());
 
         ProgramChangeHistory history = new ProgramChangeHistory();
         history.setProgram(task.getProgram());
@@ -437,7 +481,16 @@ public class ProgramTaskService {
                 creator.getId(),
                 buildFullName(creator),
                 task.getCreatedAt(),
-                task.getUpdatedAt()
+                task.getUpdatedAt(),
+                task.getDeficitLinks()
+                        .stream()
+                        .map(link -> new ProgramTaskDeficitResponse(
+                                link.getDeficit().getId(),
+                                link.getDeficit().getTitle(),
+                                link.getDeficit().getPriority(),
+                                link.getDeficit().getStatus()
+                        ))
+                        .toList()
         );
     }
 

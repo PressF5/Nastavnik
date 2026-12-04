@@ -9,6 +9,8 @@ import org.donriro.nastavnik.program.status.ProgramTaskStatus;
 import org.donriro.nastavnik.user.entity.User;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "program_task")
@@ -72,4 +74,8 @@ public class ProgramTask extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
+
+    @OneToMany(mappedBy = "task", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("createdAt ASC")
+    private List<ProgramTaskDeficit> deficitLinks = new ArrayList<>();
 }

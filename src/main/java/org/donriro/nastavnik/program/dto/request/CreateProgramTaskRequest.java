@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
+import java.util.List;
 
 public record CreateProgramTaskRequest(
 
@@ -29,7 +30,9 @@ public record CreateProgramTaskRequest(
         LocalDate dueDate,
 
         @NotBlank(message = "Ожидаемый результат обязателен.")
-        String expectedResult
+        String expectedResult,
+
+        List<Long> deficitIds
 
 ) {
 }

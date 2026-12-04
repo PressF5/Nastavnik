@@ -5,6 +5,7 @@ import org.donriro.nastavnik.program.status.ProgramTaskStatus;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 
 public record ProgramTaskResponse(
         Long id,
@@ -27,6 +28,7 @@ public record ProgramTaskResponse(
         Long createdById,
         String createdByName,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        List<ProgramTaskDeficitResponse> deficits
 ) {
 }

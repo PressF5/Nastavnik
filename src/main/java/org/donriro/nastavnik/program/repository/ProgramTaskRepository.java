@@ -19,13 +19,23 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
     /**
      * Возвращает все задачи ППН в порядке этапов и сроков выполнения.
      */
-    @EntityGraph(attributePaths = {"stage", "createdBy"})
+    @EntityGraph(attributePaths = {
+            "stage",
+            "createdBy",
+            "deficitLinks",
+            "deficitLinks.deficit"
+    })
     List<ProgramTask> findAllByProgram_IdOrderByStage_SortOrderAscDueDateAsc(Long programId);
 
     /**
      * Возвращает задачи конкретного этапа.
      */
-    @EntityGraph(attributePaths = {"stage", "createdBy"})
+    @EntityGraph(attributePaths = {
+            "stage",
+            "createdBy",
+            "deficitLinks",
+            "deficitLinks.deficit"
+    })
     List<ProgramTask> findAllByProgram_IdAndStage_IdOrderByDueDateAscCreatedAtAsc(Long programId, Long stageId);
 
     /**
