@@ -6,5 +6,7 @@ public enum ProgramChangeEntityType {
     TASK,
     TASK_MATERIAL,
     DEFICIT,
-    EVENT
+    EVENT,
+    TASK_EVENT,
+    PROGRAM_EVENT
 }

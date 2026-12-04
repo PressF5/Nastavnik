@@ -41,7 +41,15 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
     /**
      * Находит задачу в рамках конкретной ППН.
      */
-    @EntityGraph(attributePaths = {"stage", "createdBy"})
+    @EntityGraph(attributePaths = {
+            "stage",
+            "createdBy",
+            "deficitLinks",
+            "deficitLinks.deficit",
+            "eventLinks",
+            "eventLinks.programEvent",
+            "eventLinks.programEvent.event"
+    })
     Optional<ProgramTask> findByIdAndProgram_Id(Long taskId, Long programId);
 
     /**
@@ -51,7 +59,10 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
             "stage",
             "createdBy",
             "deficitLinks",
-            "deficitLinks.deficit"
+            "deficitLinks.deficit",
+            "eventLinks",
+            "eventLinks.programEvent",
+            "eventLinks.programEvent.event"
     })
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

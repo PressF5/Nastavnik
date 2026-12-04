@@ -33,6 +33,11 @@ public enum NotificationType {
     // Мероприятия
     EVENT_CREATED,
     EVENT_UPDATED,
+    PROGRAM_EVENT_ADDED,
+    PROGRAM_EVENT_UPDATED,
+    PROGRAM_EVENT_REMOVED,
+    TASK_EVENT_ADDED,
+    TASK_EVENT_REMOVED,
 
     // Наставничество
     MENTORSHIP_CREATED,

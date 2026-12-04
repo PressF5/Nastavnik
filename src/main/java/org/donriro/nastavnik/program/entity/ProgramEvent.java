@@ -11,7 +11,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "program_event")
+@Table(
+        name = "program_event",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uq_program_event",
+                        columnNames = {"program_id", "event_id"}
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor

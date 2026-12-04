@@ -7,7 +7,15 @@ import lombok.Setter;
 import org.donriro.nastavnik.config.common.persistence.BaseEntity;
 
 @Entity
-@Table(name = "program_task_event")
+@Table(
+        name = "program_task_event",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uq_program_task_event",
+                        columnNames = {"task_id", "program_event_id"}
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor
