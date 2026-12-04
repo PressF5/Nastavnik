@@ -23,7 +23,10 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
             "stage",
             "createdBy",
             "deficitLinks",
-            "deficitLinks.deficit"
+            "deficitLinks.deficit",
+            "eventLinks",
+            "eventLinks.programEvent",
+            "eventLinks.programEvent.event"
     })
     List<ProgramTask> findAllByProgram_IdOrderByStage_SortOrderAscDueDateAsc(Long programId);
 
@@ -34,7 +37,10 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
             "stage",
             "createdBy",
             "deficitLinks",
-            "deficitLinks.deficit"
+            "deficitLinks.deficit",
+            "eventLinks",
+            "eventLinks.programEvent",
+            "eventLinks.programEvent.event"
     })
     List<ProgramTask> findAllByProgram_IdAndStage_IdOrderByDueDateAscCreatedAtAsc(Long programId, Long stageId);
 
