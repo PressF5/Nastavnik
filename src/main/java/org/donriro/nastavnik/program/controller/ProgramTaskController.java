@@ -53,18 +53,18 @@ public class ProgramTaskController {
     @PutMapping("/tasks/{taskId}/result")
     @PreAuthorize("hasRole('MENTEE')")
     public ResponseEntity<ProgramTaskResponse> updateResult(@PathVariable Long programId, @PathVariable Long taskId, @Valid @RequestBody UpdateProgramTaskResultRequest request) {
-        return ResponseEntity.ok(taskService.updateResult(taskId, request));
+        return ResponseEntity.ok(taskService.updateResult(programId, taskId, request));
     }
 
     @PatchMapping("/tasks/{taskId}/submit")
     @PreAuthorize("hasRole('MENTEE')")
     public ResponseEntity<ProgramTaskResponse> submit(@PathVariable Long programId, @PathVariable Long taskId) {
-        return ResponseEntity.ok(taskService.submit(taskId));
+        return ResponseEntity.ok(taskService.submit(programId, taskId));
     }
 
     @PostMapping("/tasks/{taskId}/review")
     @PreAuthorize("hasRole('MENTOR')")
     public ResponseEntity<ProgramTaskResponse> review(@PathVariable Long programId, @PathVariable Long taskId, @Valid @RequestBody ReviewProgramTaskRequest request) {
-        return ResponseEntity.ok(taskService.review(taskId, request));
+        return ResponseEntity.ok(taskService.review(programId, taskId, request));
     }
 }

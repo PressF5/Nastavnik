@@ -151,13 +151,13 @@ public class ProgramTaskService {
     }
 
     @Transactional
-    public ProgramTaskResponse updateResult(Long taskId, UpdateProgramTaskResultRequest request) {
+    public ProgramTaskResponse updateResult(Long programId, Long taskId, UpdateProgramTaskResultRequest request) {
         User mentee = getCurrentUser();
 
         requireRole(mentee, RoleCode.MENTEE);
         requireActiveAccount(mentee);
 
-        ProgramTask task = findTaskForUpdate(taskId);
+        ProgramTask task = findTaskForUpdate(programId, taskId);
 
         requireProgramStatus(task);
         requireMentee(task, mentee);
@@ -173,7 +173,6 @@ public class ProgramTaskService {
         task.setActualResult(request.actualResult().trim());
         task.setExecutionDescription(request.executionDescription().trim());
         task.setStatus(ProgramTaskStatus.IN_PROGRESS);
-        task.setReviewComment(null);
 
         Map<String, Object> newValues = createResultSnapshot(task);
 
@@ -183,13 +182,13 @@ public class ProgramTaskService {
     }
 
     @Transactional
-    public ProgramTaskResponse submit(Long taskId) {
+    public ProgramTaskResponse submit(Long programId, Long taskId) {
         User mentee = getCurrentUser();
 
         requireRole(mentee, RoleCode.MENTEE);
         requireActiveAccount(mentee);
 
-        ProgramTask task = findTaskForUpdate(taskId);
+        ProgramTask task = findTaskForUpdate(programId, taskId);
 
         requireProgramStatus(task);
         requireMentee(task, mentee);
@@ -201,6 +200,7 @@ public class ProgramTaskService {
         Map<String, Object> oldValues = createStatusSnapshot(task);
 
         task.setStatus(ProgramTaskStatus.SUBMITTED);
+        task.setReviewComment(null);
 
         Map<String, Object> newValues = createStatusSnapshot(task);
 
@@ -220,23 +220,19 @@ public class ProgramTaskService {
     }
 
     @Transactional
-    public ProgramTaskResponse review(Long taskId, ReviewProgramTaskRequest request) {
+    public ProgramTaskResponse review(Long programId, Long taskId, ReviewProgramTaskRequest request) {
         User mentor = getCurrentUser();
 
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
-        ProgramTask task = findTaskForUpdate(taskId);
+        ProgramTask task = findTaskForUpdate(programId, taskId);
 
         requireProgramStatus(task);
         requireMentor(task, mentor);
 
         if (task.getStatus() != ProgramTaskStatus.SUBMITTED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Проверить можно только отправленную наставляемым задачу.");
-        }
-
-        if (request.decision() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Необходимо выбрать решение.");
         }
 
         String comment = normalizeText(request.comment());
@@ -281,9 +277,9 @@ public class ProgramTaskService {
         return toResponse(task);
     }
 
-    private ProgramTask findTaskForUpdate(Long taskId) {
-        return taskRepository.findByIdForUpdate(taskId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена."));
+    private ProgramTask findTaskForUpdate(Long programId, Long taskId) {
+        return taskRepository.findByIdAndProgramIdForUpdate(programId, taskId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ППН."));
     }
 
     private void requireProgramStatus(ProgramTask task) {
@@ -316,6 +312,7 @@ public class ProgramTaskService {
     private Map<String, Object> createStatusSnapshot(ProgramTask task) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("status", task.getStatus().name());
+        values.put("reviewComment", task.getReviewComment());
         return values;
     }
 
