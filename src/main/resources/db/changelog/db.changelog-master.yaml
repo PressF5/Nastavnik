@@ -119,3 +119,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/039-add-program-task-review-comment.sql
+
+  - include:
+      file: db/changelog/040-create-program-task-material.sql

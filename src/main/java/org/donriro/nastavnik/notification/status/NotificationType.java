@@ -18,6 +18,9 @@ public enum NotificationType {
     TASK_SUBMITTED,
     TASK_REVISION_REQUIRED,
     TASK_COMPLETED,
+    TASK_MATERIAL_ADDED,
+    TASK_MATERIAL_UPDATED,
+    TASK_MATERIAL_DELETED,
 
     // Профессиональные дефициты
     DEFICIT_REVIEW_REQUIRED,
