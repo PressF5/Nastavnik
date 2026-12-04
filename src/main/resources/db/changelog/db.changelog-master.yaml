@@ -134,3 +134,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/044-create-program-event.sql
+
+  - include:
+      file: db/changelog/045-update-program-change-history-entity-types.sql
