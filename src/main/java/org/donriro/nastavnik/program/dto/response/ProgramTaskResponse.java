@@ -22,6 +22,7 @@ public record ProgramTaskResponse(
         String expectedResult,
         String actualResult,
         String executionDescription,
+        String reviewComment,
         ProgramTaskStatus status,
         Long createdById,
         String createdByName,

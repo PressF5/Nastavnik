@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.notification.service.NotificationService;
 import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.program.dto.request.CreateProgramTaskRequest;
+import org.donriro.nastavnik.program.dto.request.ReviewProgramTaskRequest;
+import org.donriro.nastavnik.program.dto.request.UpdateProgramTaskResultRequest;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskResponse;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
 import org.donriro.nastavnik.program.entity.ProgramChangeHistory;
@@ -12,10 +14,7 @@ import org.donriro.nastavnik.program.entity.ProgramTask;
 import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
 import org.donriro.nastavnik.program.repository.ProgramChangeHistoryRepository;
 import org.donriro.nastavnik.program.repository.ProgramTaskRepository;
-import org.donriro.nastavnik.program.status.ProgramChangeAction;
-import org.donriro.nastavnik.program.status.ProgramChangeEntityType;
-import org.donriro.nastavnik.program.status.ProgramStatus;
-import org.donriro.nastavnik.program.status.ProgramTaskStatus;
+import org.donriro.nastavnik.program.status.*;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.role.RoleCode;
@@ -151,6 +150,195 @@ public class ProgramTaskService {
                 .toList();
     }
 
+    @Transactional
+    public ProgramTaskResponse updateResult(Long taskId, UpdateProgramTaskResultRequest request) {
+        User mentee = getCurrentUser();
+
+        requireRole(mentee, RoleCode.MENTEE);
+        requireActiveAccount(mentee);
+
+        ProgramTask task = findTaskForUpdate(taskId);
+
+        requireProgramStatus(task);
+        requireMentee(task, mentee);
+
+        if (task.getStatus() != ProgramTaskStatus.PLANNED
+                && task.getStatus() != ProgramTaskStatus.IN_PROGRESS
+                && task.getStatus() != ProgramTaskStatus.REVISION_REQUIRED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя редактировать результат задачи в текущем статусе.");
+        }
+
+        Map<String, Object> oldValues = createResultSnapshot(task);
+
+        task.setActualResult(request.actualResult().trim());
+        task.setExecutionDescription(request.executionDescription().trim());
+        task.setStatus(ProgramTaskStatus.IN_PROGRESS);
+        task.setReviewComment(null);
+
+        Map<String, Object> newValues = createResultSnapshot(task);
+
+        saveTaskHistory(task, mentee, oldValues, newValues);
+
+        return toResponse(task);
+    }
+
+    @Transactional
+    public ProgramTaskResponse submit(Long taskId) {
+        User mentee = getCurrentUser();
+
+        requireRole(mentee, RoleCode.MENTEE);
+        requireActiveAccount(mentee);
+
+        ProgramTask task = findTaskForUpdate(taskId);
+
+        requireProgramStatus(task);
+        requireMentee(task, mentee);
+
+        if (task.getStatus() != ProgramTaskStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Отправить наставнику можно только задачу, находящуюся в работе.");
+        }
+
+        Map<String, Object> oldValues = createStatusSnapshot(task);
+
+        task.setStatus(ProgramTaskStatus.SUBMITTED);
+
+        Map<String, Object> newValues = createStatusSnapshot(task);
+
+        saveTaskHistory(task, mentee, oldValues, newValues);
+
+        notificationService.create(
+                task.getProgram().getMentorship().getMentor(),
+                mentee,
+                NotificationType.TASK_SUBMITTED,
+                "Результат задачи отправлен",
+                "Наставляемый отправил результат задачи на проверку: " + task.getTitle(),
+                "TASK",
+                task.getId()
+        );
+
+        return toResponse(task);
+    }
+
+    @Transactional
+    public ProgramTaskResponse review(Long taskId, ReviewProgramTaskRequest request) {
+        User mentor = getCurrentUser();
+
+        requireRole(mentor, RoleCode.MENTOR);
+        requireActiveAccount(mentor);
+
+        ProgramTask task = findTaskForUpdate(taskId);
+
+        requireProgramStatus(task);
+        requireMentor(task, mentor);
+
+        if (task.getStatus() != ProgramTaskStatus.SUBMITTED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Проверить можно только отправленную наставляемым задачу.");
+        }
+
+        if (request.decision() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Необходимо выбрать решение.");
+        }
+
+        String comment = normalizeText(request.comment());
+
+        if (request.decision() == ProgramTaskReviewDecision.REVISION_REQUESTED && comment == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "При возврате задачи на доработку необходимо указать комментарий.");
+        }
+
+        Map<String, Object> oldValues = createReviewSnapshot(task);
+
+        if (request.decision() == ProgramTaskReviewDecision.APPROVED) {
+            task.setStatus(ProgramTaskStatus.COMPLETED);
+            task.setReviewComment(null);
+
+            notificationService.create(
+                    task.getProgram().getMentorship().getMentee(),
+                    mentor,
+                    NotificationType.TASK_COMPLETED,
+                    "Задача выполнена",
+                    "Наставник подтвердил выполнение задачи: " + task.getTitle(),
+                    "TASK",
+                    task.getId());
+        } else {
+            task.setStatus(ProgramTaskStatus.REVISION_REQUIRED);
+            task.setReviewComment(comment);
+
+            notificationService.create(
+                    task.getProgram().getMentorship().getMentee(),
+                    mentor,
+                    NotificationType.TASK_REVISION_REQUIRED,
+                    "Задача возвращена на доработку",
+                    "Наставник вернул задачу на доработку: " + task.getTitle() + ". Комментарий: " + comment,
+                    "TASK",
+                    task.getId()
+            );
+        }
+
+        Map<String, Object> newValues = createReviewSnapshot(task);
+
+        saveTaskHistory(task, mentor, oldValues, newValues);
+
+        return toResponse(task);
+    }
+
+    private ProgramTask findTaskForUpdate(Long taskId) {
+        return taskRepository.findByIdForUpdate(taskId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена."));
+    }
+
+    private void requireProgramStatus(ProgramTask task) {
+        if (task.getProgram().getStatus() != ProgramStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в программе, находящейся в реализации.");
+        }
+    }
+
+    private void requireMentee(ProgramTask task, User mentee) {
+        if (!task.getProgram().getMentorship().getMentee().getId().equals(mentee.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Вы не являетесь наставляемым этой пары.");
+        }
+    }
+
+    private void requireMentor(ProgramTask task, User mentor) {
+        if (!task.getProgram().getMentorship().getMentor().getId().equals(mentor.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Вы не являетесь наставником этой пары.");
+        }
+    }
+
+    private Map<String, Object> createResultSnapshot(ProgramTask task) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("actualResult", task.getActualResult());
+        values.put("executionDescription", task.getExecutionDescription());
+        values.put("status", task.getStatus().name());
+        values.put("reviewComment", task.getReviewComment());
+        return values;
+    }
+
+    private Map<String, Object> createStatusSnapshot(ProgramTask task) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("status", task.getStatus().name());
+        return values;
+    }
+
+    private Map<String, Object> createReviewSnapshot(ProgramTask task) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("status", task.getStatus().name());
+        values.put("reviewComment", task.getReviewComment());
+        return values;
+    }
+
+    private void saveTaskHistory(ProgramTask task, User actor, Map<String, Object> oldValues, Map<String, Object> newValues) {
+        ProgramChangeHistory history = new ProgramChangeHistory();
+        history.setProgram(task.getProgram());
+        history.setEntityType(ProgramChangeEntityType.TASK);
+        history.setEntityId(task.getId());
+        history.setAction(ProgramChangeAction.UPDATED);
+        history.setOldValues(oldValues);
+        history.setNewValues(newValues);
+        history.setChangedBy(actor);
+
+        historyRepository.save(history);
+    }
+
     /**
      * Проверяет сроки задачи относительно ППН и её этапа.
      */
@@ -247,6 +435,7 @@ public class ProgramTaskService {
                 task.getExpectedResult(),
                 task.getActualResult(),
                 task.getExecutionDescription(),
+                task.getReviewComment(),
                 task.getStatus(),
                 creator.getId(),
                 buildFullName(creator),

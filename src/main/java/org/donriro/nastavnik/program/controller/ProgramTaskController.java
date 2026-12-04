@@ -3,6 +3,8 @@ package org.donriro.nastavnik.program.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.program.dto.request.CreateProgramTaskRequest;
+import org.donriro.nastavnik.program.dto.request.ReviewProgramTaskRequest;
+import org.donriro.nastavnik.program.dto.request.UpdateProgramTaskResultRequest;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskResponse;
 import org.donriro.nastavnik.program.service.ProgramTaskService;
 import org.springframework.http.HttpStatus;
@@ -46,5 +48,23 @@ public class ProgramTaskController {
     @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
     public ResponseEntity<List<ProgramTaskResponse>> getByStage(@PathVariable Long programId, @PathVariable Long stageId) {
         return ResponseEntity.ok(taskService.getByStage(programId, stageId));
+    }
+
+    @PutMapping("/tasks/{taskId}/result")
+    @PreAuthorize("hasRole('MENTEE')")
+    public ResponseEntity<ProgramTaskResponse> updateResult(@PathVariable Long programId, @PathVariable Long taskId, @Valid @RequestBody UpdateProgramTaskResultRequest request) {
+        return ResponseEntity.ok(taskService.updateResult(taskId, request));
+    }
+
+    @PatchMapping("/tasks/{taskId}/submit")
+    @PreAuthorize("hasRole('MENTEE')")
+    public ResponseEntity<ProgramTaskResponse> submit(@PathVariable Long programId, @PathVariable Long taskId) {
+        return ResponseEntity.ok(taskService.submit(taskId));
+    }
+
+    @PostMapping("/tasks/{taskId}/review")
+    @PreAuthorize("hasRole('MENTOR')")
+    public ResponseEntity<ProgramTaskResponse> review(@PathVariable Long programId, @PathVariable Long taskId, @Valid @RequestBody ReviewProgramTaskRequest request) {
+        return ResponseEntity.ok(taskService.review(taskId, request));
     }
 }

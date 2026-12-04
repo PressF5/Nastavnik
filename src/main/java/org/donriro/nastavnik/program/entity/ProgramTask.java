@@ -62,6 +62,9 @@ public class ProgramTask extends BaseEntity {
     @Column(name = "execution_description", columnDefinition = "TEXT")
     private String executionDescription;
 
+    @Column(name = "review_comment", columnDefinition = "TEXT")
+    private String reviewComment;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private ProgramTaskStatus status = ProgramTaskStatus.PLANNED;
