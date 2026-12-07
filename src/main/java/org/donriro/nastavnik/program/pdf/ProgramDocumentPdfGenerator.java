@@ -75,13 +75,11 @@ public class ProgramDocumentPdfGenerator {
             writeStages(writer, stages);
             writeTasks(writer, stages, tasks, materialsByTask, taskEventsByTask);
             writeEvents(writer, events, eventDetails);
+            writeProfessionalDevelopment(writer, deficits, tasks, events);
             writeConclusion(writer, program);
 
             writer.closePage();
             writer.writeContentsPage();
-
-            configureMetadata(document, program);
-            addPageNumbers(document, font);
 
             configureMetadata(document, program);
             addPageNumbers(document, font);
@@ -402,7 +400,7 @@ public class ProgramDocumentPdfGenerator {
      * Итоговое заключение.
      */
     private void writeConclusion(PdfWriter writer, MentorshipProgram program) throws IOException {
-        writer.section("7. Итоговое заключение и рекомендации");
+        writer.section("8. Итоговое заключение и рекомендации");
         writeOptional(writer, "Заключение наставника", program.getFinalConclusion());
 
         if (program.getCompletionType() == ProgramCompletionType.EARLY_TERMINATION) {
@@ -708,6 +706,83 @@ public class ProgramDocumentPdfGenerator {
                     stream.endText();
 
                     currentY -= 24;
+                }
+            }
+        }
+
+        /**
+         * Формирует сводный раздел о профессиональном развитии наставляемого.
+         *
+         * Используются только сведения, уже зафиксированные в ППН.
+         */
+        private void writeProfessionalDevelopment(
+                PdfWriter writer,
+                List<ProfessionalDeficit> deficits,
+                List<ProgramTask> tasks,
+                List<ProgramEvent> events
+        ) throws IOException {
+            writer.section("7. Профессиональное развитие наставляемого");
+
+            writer.paragraph(
+                    "В данном разделе представлены согласованные профессиональные дефициты, "
+                            + "результаты выполненных задач и результаты участия в мероприятиях."
+            );
+            writer.emptyLine();
+
+            // Достигнутые результаты по профессиональным дефицитам.
+            writer.subheading("Профессиональные дефициты и целевые результаты");
+
+            List<ProfessionalDeficit> approvedDeficits = deficits.stream()
+                    .filter(deficit -> deficit.getStatus() == ProfessionalDeficitStatus.APPROVED)
+                    .toList();
+
+            if (approvedDeficits.isEmpty()) {
+                writer.paragraph("Согласованные профессиональные дефициты отсутствуют.");
+            } else {
+                for (ProfessionalDeficit deficit : approvedDeficits) {
+                    writer.subheading(deficit.getTitle());
+                    writer.paragraph("Исходный уровень: " + deficit.getDiagnosticResult());
+                    writer.paragraph("Целевой результат: " + deficit.getTargetResult());
+                }
+            }
+
+            writer.emptyLine();
+
+            // Результаты выполнения задач.
+            writer.subheading("Достигнутые результаты по задачам");
+
+            List<ProgramTask> completedTasks = tasks.stream()
+                    .filter(task -> task.getStatus() == ProgramTaskStatus.COMPLETED)
+                    .toList();
+
+            if (completedTasks.isEmpty()) {
+                writer.paragraph("Завершённые задачи отсутствуют.");
+            } else {
+                for (ProgramTask task : completedTasks) {
+                    writer.subheading(task.getTitle());
+                    writeOptional(writer, "Цель", task.getGoal());
+                    writeOptional(writer, "Ожидаемый результат", task.getExpectedResult());
+                    writeOptional(writer, "Полученный результат", task.getActualResult());
+                    writeOptional(writer, "Описание выполнения", task.getExecutionDescription());
+                }
+            }
+
+            writer.emptyLine();
+
+            // Практическая деятельность в рамках мероприятий.
+            writer.subheading("Профессиональная деятельность в рамках мероприятий");
+
+            List<ProgramEvent> eventsWithResults = events.stream()
+                    .filter(event -> event.getParticipationResult() != null && !event.getParticipationResult().isBlank())
+                    .toList();
+
+            if (eventsWithResults.isEmpty()) {
+                writer.paragraph("Результаты участия в мероприятиях не зафиксированы.");
+            } else {
+                for (ProgramEvent programEvent : eventsWithResults) {
+                    writer.subheading(programEvent.getEvent().getName());
+                    writeOptional(writer, "Результат участия", programEvent.getParticipationResult());
+                    writeOptional(writer, "Примечания", programEvent.getNotes());
                 }
             }
         }
