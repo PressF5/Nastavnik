@@ -2,6 +2,7 @@ package org.donriro.nastavnik.program.pdf;
 
 import lombok.RequiredArgsConstructor;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
@@ -19,6 +20,7 @@ import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Calendar;
 import java.util.List;
 import java.util.Map;
 
@@ -74,12 +76,77 @@ public class ProgramDocumentPdfGenerator {
             writeConclusion(writer, program);
 
             writer.closePage();
+
+            configureMetadata(document, program);
+            addPageNumbers(document, font);
+
             document.save(outputStream);
 
             return outputStream.toByteArray();
 
         } catch (IOException exception) {
             throw new IllegalStateException("Не удалось сформировать PDF-документ ППН.", exception);
+        }
+    }
+
+    /**
+     * Заполняет метаданные PDF-документа.
+     */
+    private void configureMetadata(PDDocument document, MentorshipProgram program) {
+        PDDocumentInformation information = document.getDocumentInformation();
+
+        information.setTitle(program.getTitle());
+        information.setAuthor("Наставник+");
+        information.setSubject("Программа профессионального наставничества");
+        information.setCreator("ЦОР «Адресное наставничество»");
+        information.setCreationDate(Calendar.getInstance());
+    }
+
+    /**
+     * Добавляет верхний колонтитул и нумерацию страниц.
+     */
+    private void addPageNumbers(PDDocument document, PDType0Font font) throws IOException {
+        int totalPages = document.getNumberOfPages();
+
+        for (int pageIndex = 0; pageIndex < totalPages; pageIndex++) {
+            PDPage page = document.getPage(pageIndex);
+
+            try (PDPageContentStream stream = new PDPageContentStream(
+                    document,
+                    page,
+                    PDPageContentStream.AppendMode.APPEND,
+                    true,
+                    true
+            )) {
+                // Верхний колонтитул.
+                stream.beginText();
+                stream.setFont(font, 8);
+                stream.newLineAtOffset(LEFT_MARGIN, PAGE_HEIGHT - 28);
+                stream.showText("Наставник+ | Программа профессионального наставничества");
+                stream.endText();
+
+                // Разделительная линия сверху.
+                stream.moveTo(LEFT_MARGIN, PAGE_HEIGHT - 38);
+                stream.lineTo(PAGE_WIDTH - RIGHT_MARGIN, PAGE_HEIGHT - 38);
+                stream.stroke();
+
+                // Разделительная линия снизу.
+                stream.moveTo(LEFT_MARGIN, 42);
+                stream.lineTo(PAGE_WIDTH - RIGHT_MARGIN, 42);
+                stream.stroke();
+
+                // Номер страницы.
+                String pageNumber = (pageIndex + 1) + " / " + totalPages;
+
+                float textWidth = font.getStringWidth(pageNumber) / 1000 * 8;
+                float x = (PAGE_WIDTH - textWidth) / 2;
+
+                stream.beginText();
+                stream.setFont(font, 8);
+                stream.newLineAtOffset(x, 27);
+                stream.showText(pageNumber);
+                stream.endText();
+            }
         }
     }
 
