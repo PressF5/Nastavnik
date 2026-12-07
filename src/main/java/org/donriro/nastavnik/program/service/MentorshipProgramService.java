@@ -17,6 +17,7 @@ import org.donriro.nastavnik.program.dto.response.ProgramStageResponse;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
 import org.donriro.nastavnik.program.entity.ProgramChangeHistory;
 import org.donriro.nastavnik.program.entity.ProgramStage;
+import org.donriro.nastavnik.program.entity.ProgramTask;
 import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
 import org.donriro.nastavnik.program.repository.ProgramApprovalRepository;
 import org.donriro.nastavnik.program.repository.ProgramChangeHistoryRepository;
@@ -279,6 +280,10 @@ public class MentorshipProgramService {
         program.setStartDate(request.startDate());
         program.setEndDate(request.endDate());
 
+        // Проверяем, что изменение периода ППН и этапов
+        // не нарушает сроки уже созданных задач.
+        validateExistingTaskDates(program);
+
         // Записываем изменения программы.
         // Определяем, были ли фактические изменения.
         boolean hasChanges = false;
@@ -473,6 +478,45 @@ public class MentorshipProgramService {
                         approval.getCreatedAt()
                 ))
                 .toList();
+    }
+
+    /**
+     * Проверяет сроки всех существующих задач после изменения
+     * периода ППН или дат её этапов.
+     *
+     * Сроки задач автоматически не изменяются.
+     */
+    private void validateExistingTaskDates(MentorshipProgram program) {
+        List<ProgramTask> tasks = taskRepository.findAllByProgram_IdOrderByStage_SortOrderAscDueDateAsc(program.getId());
+
+        for (ProgramTask task : tasks) {
+            LocalDate startDate = task.getStartDate();
+            LocalDate dueDate = task.getDueDate();
+
+            // Проверяем границы ППН.
+            if (dueDate.isBefore(program.getStartDate())
+                    || dueDate.isAfter(program.getEndDate())
+                    || (startDate != null
+                    && (startDate.isBefore(program.getStartDate())
+                    || startDate.isAfter(program.getEndDate())))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменение периода ППН нарушает сроки задачи «" + task.getTitle()
+                                + "». Сначала скорректируйте сроки задачи.");
+            }
+
+            ProgramStage stage = task.getStage();
+
+            // Проверяем начало этапа.
+            if (stage.getStartDate() != null && (dueDate.isBefore(stage.getStartDate())
+                    || (startDate != null && startDate.isBefore(stage.getStartDate())))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменение дат этапа «" + stage.getTitle() + "» нарушает сроки задачи «" + task.getTitle() + "».");
+            }
+
+            // Проверяем окончание этапа.
+            if (stage.getEndDate() != null && (dueDate.isAfter(stage.getEndDate())
+                    || (startDate != null && startDate.isAfter(stage.getEndDate())))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменение дат этапа «" + stage.getTitle() + "» нарушает сроки задачи «" + task.getTitle() + "».");
+            }
+        }
     }
 
     /**
