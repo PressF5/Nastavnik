@@ -13,6 +13,7 @@ import org.donriro.nastavnik.program.dto.request.UpdateProgramEventRequest;
 import org.donriro.nastavnik.program.dto.response.ProgramEventResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskEventResponse;
 import org.donriro.nastavnik.program.entity.*;
+import org.donriro.nastavnik.program.mapper.ProgramEventDetailsMapper;
 import org.donriro.nastavnik.program.repository.*;
 import org.donriro.nastavnik.program.status.*;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
@@ -45,15 +46,21 @@ public class ProgramEventService {
     private final AcademicYearRepository academicYearRepository;
     private final ProgramChangeHistoryRepository historyRepository;
     private final NotificationService notificationService;
+    private final ProgramEventDetailsMapper eventDetailsMapper;
 
+    /**
+     * Возвращает мероприятия, которые можно добавить в ППН.
+     */
     /**
      * Возвращает мероприятия, которые можно добавить в ППН.
      */
     public List<ProgramEventResponse.EventDetailsResponse> getAvailable(Long programId) {
         User actor = getCurrentUser();
+
         requireActiveAccount(actor);
 
         MentorshipProgram program = findProgram(programId);
+
         requireParticipant(program, actor);
 
         AcademicYear academicYear = requireCurrentAcademicYear(program);
@@ -63,27 +70,44 @@ public class ProgramEventService {
 
         Set<Long> linkedEventIds = new HashSet<>(programEventRepository.findEventIdsByProgramId(programId));
 
-        return eventRepository.findAvailableForMentorship(regionId, msuId, academicYear.getId())
-                .stream()
+        List<Event> events = eventRepository.findAvailableForMentorship(regionId, msuId, academicYear.getId());
+
+        Map<Long, ProgramEventResponse.EventDetailsResponse> eventDetails = eventDetailsMapper.toMap(events);
+
+        return events.stream()
                 .filter(event -> !linkedEventIds.contains(event.getId()))
-                .map(ProgramEventResponse.EventDetailsResponse::from)
+                .map(event -> eventDetails.get(event.getId()))
                 .toList();
     }
 
     /**
      * Возвращает мероприятия, уже добавленные в ППН.
      */
+    /**
+     * Возвращает мероприятия, уже добавленные в ППН.
+     */
     public List<ProgramEventResponse> getAll(Long programId) {
         User actor = getCurrentUser();
+
         requireActiveAccount(actor);
 
         MentorshipProgram program = findProgram(programId);
+
         requireParticipant(program, actor);
 
-        return programEventRepository
-                .findAllByProgram_IdOrderByEvent_StartAtAsc(programId)
-                .stream()
-                .map(ProgramEventResponse::from)
+        List<ProgramEvent> programEvents = programEventRepository.findAllByProgram_IdOrderByEvent_StartAtAsc(programId);
+
+        Map<Long, ProgramEventResponse.EventDetailsResponse> eventDetails =
+                eventDetailsMapper.toMap(
+                        programEvents.stream()
+                                .map(ProgramEvent::getEvent)
+                                .toList()
+                );
+
+        return programEvents.stream()
+                .map(programEvent -> ProgramEventResponse.from(
+                        programEvent,
+                        eventDetails.get(programEvent.getEvent().getId())))
                 .toList();
     }
 
@@ -139,7 +163,9 @@ public class ProgramEventService {
                 saved.getId()
         );
 
-        return ProgramEventResponse.from(saved);
+        ProgramEventResponse.EventDetailsResponse eventDetails = eventDetailsMapper.toMap(List.of(saved.getEvent())).get(saved.getEvent().getId());
+
+        return ProgramEventResponse.from(saved, eventDetails);
     }
 
     /**
@@ -186,7 +212,10 @@ public class ProgramEventService {
                 programEvent.getId()
         );
 
-        return ProgramEventResponse.from(programEvent);
+        ProgramEventResponse.EventDetailsResponse eventDetails = eventDetailsMapper.toMap(List.of(programEvent.getEvent()))
+                .get(programEvent.getEvent().getId());
+
+        return ProgramEventResponse.from(programEvent, eventDetails);
     }
 
     /**
@@ -293,7 +322,10 @@ public class ProgramEventService {
                 saved.getId()
         );
 
-        return ProgramTaskEventResponse.from(saved);
+        ProgramEventResponse.EventDetailsResponse eventDetails = eventDetailsMapper.toMap(List.of(saved.getProgramEvent().getEvent()))
+                        .get(saved.getProgramEvent().getEvent().getId());
+
+        return ProgramTaskEventResponse.from(saved, eventDetails);
     }
 
     /**

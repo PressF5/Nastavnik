@@ -9,14 +9,13 @@ public record ProgramTaskEventResponse(
         Long taskId,
         ProgramEventResponse programEvent,
         Instant createdAt
-
 ) {
 
-    public static ProgramTaskEventResponse from(ProgramTaskEvent link) {
+    public static ProgramTaskEventResponse from(ProgramTaskEvent link, ProgramEventResponse.EventDetailsResponse eventDetails) {
         return new ProgramTaskEventResponse(
                 link.getId(),
                 link.getTask().getId(),
-                ProgramEventResponse.from(link.getProgramEvent()),
+                ProgramEventResponse.from(link.getProgramEvent(), eventDetails),
                 link.getCreatedAt()
         );
     }

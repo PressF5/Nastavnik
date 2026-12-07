@@ -1,19 +1,19 @@
 package org.donriro.nastavnik.program.service;
 
 import lombok.RequiredArgsConstructor;
+import org.donriro.nastavnik.event.entity.Event;
 import org.donriro.nastavnik.notification.service.NotificationService;
 import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.program.dto.request.CreateProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.ReviewProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateProgramTaskResultRequest;
+import org.donriro.nastavnik.program.dto.response.ProgramEventResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskDeficitResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskEventResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskResponse;
 import org.donriro.nastavnik.program.entity.*;
-import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
-import org.donriro.nastavnik.program.repository.ProfessionalDeficitRepository;
-import org.donriro.nastavnik.program.repository.ProgramChangeHistoryRepository;
-import org.donriro.nastavnik.program.repository.ProgramTaskRepository;
+import org.donriro.nastavnik.program.mapper.ProgramEventDetailsMapper;
+import org.donriro.nastavnik.program.repository.*;
 import org.donriro.nastavnik.program.status.*;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.entity.User;
@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,8 @@ public class ProgramTaskService {
     private final ProgramChangeHistoryRepository historyRepository;
     private final NotificationService notificationService;
     private final ProfessionalDeficitRepository deficitRepository;
+    private final ProgramTaskEventRepository taskEventRepository;
+    private final ProgramEventDetailsMapper eventDetailsMapper;
 
     /**
      * Создаёт задачу в конкретном этапе ППН.
@@ -119,6 +122,9 @@ public class ProgramTaskService {
     /**
      * Возвращает все задачи ППН.
      */
+    /**
+     * Возвращает все задачи ППН.
+     */
     public List<ProgramTaskResponse> getAll(Long programId) {
         User currentUser = getCurrentUser();
 
@@ -128,13 +134,14 @@ public class ProgramTaskService {
 
         requireProgramParticipant(program, currentUser);
 
-        return taskRepository
-                .findAllByProgram_IdOrderByStage_SortOrderAscDueDateAsc(programId)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        List<ProgramTask> tasks = taskRepository.findAllByProgram_IdOrderByStage_SortOrderAscDueDateAsc(programId);
+
+        return toResponses(tasks);
     }
 
+    /**
+     * Возвращает задачи конкретного этапа ППН.
+     */
     /**
      * Возвращает задачи конкретного этапа ППН.
      */
@@ -155,11 +162,9 @@ public class ProgramTaskService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Этап не найден в указанной ППН.");
         }
 
-        return taskRepository
-                .findAllByProgram_IdAndStage_IdOrderByDueDateAscCreatedAtAsc(programId, stageId)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        List<ProgramTask> tasks = taskRepository.findAllByProgram_IdAndStage_IdOrderByDueDateAscCreatedAtAsc(programId, stageId);
+
+        return toResponses(tasks);
     }
 
     @Transactional
@@ -458,7 +463,57 @@ public class ProgramTaskService {
         }
     }
 
+    /**
+     * Формирует ответы для списка задач с пакетной загрузкой мероприятий.
+     */
+    private List<ProgramTaskResponse> toResponses(List<ProgramTask> tasks) {
+        if (tasks.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> taskIds = tasks.stream()
+                .map(ProgramTask::getId)
+                .toList();
+
+        // Одним запросом получаем связи мероприятий со всеми задачами.
+        List<ProgramTaskEvent> eventLinks = taskEventRepository.findAllByTask_IdIn(taskIds);
+
+        Map<Long, List<ProgramTaskEvent>> linksByTaskId = new LinkedHashMap<>();
+
+        List<Event> events = new ArrayList<>();
+
+        for (ProgramTaskEvent link : eventLinks) {
+            Long taskId = link.getTask().getId();
+
+            linksByTaskId
+                    .computeIfAbsent(taskId, ignored -> new ArrayList<>())
+                    .add(link);
+
+            events.add(link.getProgramEvent().getEvent());
+        }
+
+        // Спикеры и материалы всех найденных мероприятий загружаются пакетно.
+        Map<Long, ProgramEventResponse.EventDetailsResponse> eventDetails = eventDetailsMapper.toMap(events);
+
+        return tasks.stream()
+                .map(task -> toResponse(task, linksByTaskId.getOrDefault(task.getId(), List.of()), eventDetails))
+                .toList();
+    }
+
+    /**
+     * Формирует ответ для одной задачи.
+     *
+     * Используется в операциях создания, изменения результата и проверки задачи.
+     */
     private ProgramTaskResponse toResponse(ProgramTask task) {
+        return toResponses(List.of(task)).get(0);
+    }
+
+    /**
+     * Формирует DTO задачи на основании уже загруженных связей.
+     */
+    private ProgramTaskResponse toResponse(ProgramTask task, List<ProgramTaskEvent> eventLinks,
+            Map<Long, ProgramEventResponse.EventDetailsResponse> eventDetails) {
         User creator = task.getCreatedBy();
 
         return new ProgramTaskResponse(
@@ -492,9 +547,9 @@ public class ProgramTaskService {
                                 link.getDeficit().getStatus()
                         ))
                         .toList(),
-                task.getEventLinks()
-                        .stream()
-                        .map(ProgramTaskEventResponse::from)
+                eventLinks.stream()
+                        .map(link -> ProgramTaskEventResponse.from(link,
+                                eventDetails.get(link.getProgramEvent().getEvent().getId())))
                         .toList()
         );
     }

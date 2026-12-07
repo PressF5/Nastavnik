@@ -1,6 +1,8 @@
 package org.donriro.nastavnik.program.dto.response;
 
 import org.donriro.nastavnik.event.entity.Event;
+import org.donriro.nastavnik.event.entity.EventMaterialLink;
+import org.donriro.nastavnik.event.entity.EventSpeaker;
 import org.donriro.nastavnik.event.status.EventFormat;
 import org.donriro.nastavnik.event.status.EventLevel;
 import org.donriro.nastavnik.program.entity.ProgramEvent;
@@ -22,12 +24,13 @@ public record ProgramEventResponse(
 ) {
 
     public static ProgramEventResponse from(
-            ProgramEvent programEvent
+            ProgramEvent programEvent,
+            EventDetailsResponse eventDetails
     ) {
         return new ProgramEventResponse(
                 programEvent.getId(),
                 programEvent.getProgram().getId(),
-                EventDetailsResponse.from(programEvent.getEvent()),
+                eventDetails,
                 programEvent.getParticipationResult(),
                 programEvent.getNotes(),
                 programEvent.getCreatedAt(),
@@ -54,7 +57,11 @@ public record ProgramEventResponse(
             List<MaterialResponse> materialLinks
     ) {
 
-        public static EventDetailsResponse from(Event event) {
+        public static EventDetailsResponse from(
+                Event event,
+                List<EventSpeaker> speakers,
+                List<EventMaterialLink> materialLinks
+        ) {
             return new EventDetailsResponse(
                     event.getId(),
                     event.getName(),
@@ -70,7 +77,7 @@ public record ProgramEventResponse(
                     event.isActive(),
                     event.getAcademicYear().getId(),
                     event.getAcademicYear().getName(),
-                    event.getSpeakers().stream()
+                    speakers.stream()
                             .map(speaker -> new SpeakerResponse(
                                     speaker.getId(),
                                     speaker.getFullName(),
@@ -78,7 +85,7 @@ public record ProgramEventResponse(
                                     speaker.getSortOrder()
                             ))
                             .toList(),
-                    event.getMaterialLinks().stream()
+                    materialLinks.stream()
                             .map(material -> new MaterialResponse(
                                     material.getId(),
                                     material.getName(),
