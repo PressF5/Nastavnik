@@ -24,9 +24,6 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
             "createdBy",
             "deficitLinks",
             "deficitLinks.deficit",
-            "eventLinks",
-            "eventLinks.programEvent",
-            "eventLinks.programEvent.event"
     })
     List<ProgramTask> findAllByProgram_IdOrderByStage_SortOrderAscDueDateAsc(Long programId);
 
@@ -38,9 +35,6 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
             "createdBy",
             "deficitLinks",
             "deficitLinks.deficit",
-            "eventLinks",
-            "eventLinks.programEvent",
-            "eventLinks.programEvent.event"
     })
     List<ProgramTask> findAllByProgram_IdAndStage_IdOrderByDueDateAscCreatedAtAsc(Long programId, Long stageId);
 
@@ -52,9 +46,6 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
             "createdBy",
             "deficitLinks",
             "deficitLinks.deficit",
-            "eventLinks",
-            "eventLinks.programEvent",
-            "eventLinks.programEvent.event"
     })
     Optional<ProgramTask> findByIdAndProgram_Id(Long taskId, Long programId);
 
@@ -66,9 +57,6 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
             "createdBy",
             "deficitLinks",
             "deficitLinks.deficit",
-            "eventLinks",
-            "eventLinks.programEvent",
-            "eventLinks.programEvent.event"
     })
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

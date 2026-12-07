@@ -29,8 +29,6 @@ public interface EventRepository extends JpaRepository<Event, Long>, JpaSpecific
      * муниципальные — только для указанного МСУ.
      */
     @EntityGraph(attributePaths = {
-            "speakers",
-            "materialLinks",
             "academicYear",
             "region",
             "msu"

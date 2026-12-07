@@ -17,8 +17,6 @@ public interface ProgramEventRepository extends JpaRepository<ProgramEvent, Long
 
     @EntityGraph(attributePaths = {
             "event",
-            "event.speakers",
-            "event.materialLinks",
             "event.academicYear",
             "event.region",
             "event.msu"
@@ -27,8 +25,6 @@ public interface ProgramEventRepository extends JpaRepository<ProgramEvent, Long
 
     @EntityGraph(attributePaths = {
             "event",
-            "event.speakers",
-            "event.materialLinks",
             "event.academicYear",
             "event.region",
             "event.msu"
@@ -37,8 +33,6 @@ public interface ProgramEventRepository extends JpaRepository<ProgramEvent, Long
 
     @EntityGraph(attributePaths = {
             "event",
-            "event.speakers",
-            "event.materialLinks",
             "event.academicYear",
             "event.region",
             "event.msu"
