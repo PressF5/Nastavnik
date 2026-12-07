@@ -67,6 +67,8 @@ public class ProgramDocumentPdfGenerator {
             PdfWriter writer = new PdfWriter(document, font);
 
             writeTitlePage(writer, program);
+            writer.reserveContentsPage();
+
             writeParticipants(writer, program);
             writeProgramInformation(writer, program);
             writeDeficits(writer, deficits);
@@ -76,6 +78,10 @@ public class ProgramDocumentPdfGenerator {
             writeConclusion(writer, program);
 
             writer.closePage();
+            writer.writeContentsPage();
+
+            configureMetadata(document, program);
+            addPageNumbers(document, font);
 
             configureMetadata(document, program);
             addPageNumbers(document, font);
@@ -482,11 +488,15 @@ public class ProgramDocumentPdfGenerator {
     private static class PdfWriter {
 
         private final PDDocument document;
-        private final PDType0Font font;
+        private final PDType0Font font;private PDPage contentsPage;
+        private final List<SectionEntry> sections = new java.util.ArrayList<>();
 
         private PDPage page;
         private PDPageContentStream contentStream;
         private float y;
+
+        private record SectionEntry(String title, int pageNumber) {
+        }
 
         private PdfWriter(PDDocument document, PDType0Font font) throws IOException {
             this.document = document;
@@ -514,6 +524,9 @@ public class ProgramDocumentPdfGenerator {
         private void section(String value) throws IOException {
             ensureSpace(35);
             y -= 8;
+
+            sections.add(new SectionEntry(value, document.getNumberOfPages()));
+
             drawLine(value, 15, 21);
             y -= 8;
         }
@@ -635,6 +648,67 @@ public class ProgramDocumentPdfGenerator {
         private void ensureSpace(float requiredHeight) throws IOException {
             if (y - requiredHeight < BOTTOM_MARGIN) {
                 nextPage();
+            }
+        }
+
+        /**
+         * Резервирует страницу оглавления сразу после титульного листа.
+         */
+        private void reserveContentsPage() throws IOException {
+            contentsPage = page;
+            nextPage();
+        }
+
+        /**
+         * Заполняет ранее зарезервированную страницу оглавления.
+         */
+        private void writeContentsPage() throws IOException {
+            if (contentsPage == null) {
+                return;
+            }
+
+            try (PDPageContentStream stream = new PDPageContentStream(document, contentsPage)) {
+                float currentY = PAGE_HEIGHT - TOP_MARGIN;
+
+                stream.beginText();
+                stream.setFont(font, 18);
+                stream.newLineAtOffset(LEFT_MARGIN, currentY);
+                stream.showText("Оглавление");
+                stream.endText();
+
+                currentY -= 35;
+
+                for (int index = 0; index < sections.size(); index++) {
+                    SectionEntry entry = sections.get(index);
+
+                    String title = entry.title();
+                    String number = String.valueOf(entry.pageNumber());
+
+                    float titleSize = 10;
+                    float numberSize = 10;
+                    float numberWidth = font.getStringWidth(number) / 1000 * numberSize;
+                    float titleWidth = font.getStringWidth(title) / 1000 * titleSize;
+                    float availableWidth = CONTENT_WIDTH - numberWidth - 20;
+
+                    // Названия разделов должны помещаться в одну строку.
+                    if (titleWidth > availableWidth) {
+                        throw new IllegalStateException("Название раздела слишком длинное для оглавления: " + title);
+                    }
+
+                    stream.beginText();
+                    stream.setFont(font, titleSize);
+                    stream.newLineAtOffset(LEFT_MARGIN, currentY);
+                    stream.showText((index + 1) + ". " + title);
+                    stream.endText();
+
+                    stream.beginText();
+                    stream.setFont(font, numberSize);
+                    stream.newLineAtOffset(PAGE_WIDTH - RIGHT_MARGIN - numberWidth, currentY);
+                    stream.showText(number);
+                    stream.endText();
+
+                    currentY -= 24;
+                }
             }
         }
     }
