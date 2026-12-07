@@ -274,9 +274,12 @@ public class ProgramEventService {
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
-        ProgramTask task = findTaskForUpdate(programId, taskId);
+        // Сначала блокируем ППН, затем задачу.
+        MentorshipProgram program = findProgramForUpdate(programId);
+        requireProgramInProgress(program);
 
-        requireMentor(task.getProgram(), mentor);
+        ProgramTask task = findTaskForUpdate(programId, taskId);
+        requireMentor(program, mentor);
         requireEditableTask(task);
 
         ProgramEvent programEvent = findProgramEvent(programEventId, programId);
@@ -336,9 +339,12 @@ public class ProgramEventService {
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
-        ProgramTask task = findTaskForUpdate(programId, taskId);
+        // Сначала блокируем ППН, затем задачу.
+        MentorshipProgram program = findProgramForUpdate(programId);
+        requireProgramInProgress(program);
 
-        requireMentor(task.getProgram(), mentor);
+        ProgramTask task = findTaskForUpdate(programId, taskId);
+        requireMentor(program, mentor);
         requireEditableTask(task);
 
         ProgramTaskEvent link = taskEventRepository

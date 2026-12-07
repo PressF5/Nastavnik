@@ -135,6 +135,14 @@ public class ProgramTaskService {
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
+        // Блокируем ППН перед блокировкой задачи.
+        MentorshipProgram program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+
+        if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ППН, находящейся в реализации.");
+        }
+
         ProgramTask task = findTaskForUpdate(programId, taskId);
 
         requireProgramStatus(task);
@@ -146,8 +154,6 @@ public class ProgramTaskService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Редактировать можно только задачи, которые ещё не отправлены на проверку или возвращены на доработку.");
         }
-
-        MentorshipProgram program = task.getProgram();
 
         ProgramStage stage = program.getStages()
                 .stream()
@@ -251,8 +257,15 @@ public class ProgramTaskService {
         requireRole(mentee, RoleCode.MENTEE);
         requireActiveAccount(mentee);
 
-        ProgramTask task = findTaskForUpdate(programId, taskId);
+        // Блокируем ППН перед блокировкой задачи.
+        MentorshipProgram program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
 
+        if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ППН, находящейся в реализации.");
+        }
+
+        ProgramTask task = findTaskForUpdate(programId, taskId);
         requireProgramStatus(task);
         requireMentee(task, mentee);
 
@@ -282,8 +295,15 @@ public class ProgramTaskService {
         requireRole(mentee, RoleCode.MENTEE);
         requireActiveAccount(mentee);
 
-        ProgramTask task = findTaskForUpdate(programId, taskId);
+        // Блокируем ППН перед блокировкой задачи.
+        MentorshipProgram program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
 
+        if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ППН, находящейся в реализации.");
+        }
+
+        ProgramTask task = findTaskForUpdate(programId, taskId);
         requireProgramStatus(task);
         requireMentee(task, mentee);
 
@@ -320,8 +340,15 @@ public class ProgramTaskService {
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
-        ProgramTask task = findTaskForUpdate(programId, taskId);
+        // Блокируем ППН перед блокировкой задачи.
+        MentorshipProgram program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
 
+        if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ППН, находящейся в реализации.");
+        }
+
+        ProgramTask task = findTaskForUpdate(programId, taskId);
         requireProgramStatus(task);
         requireMentor(task, mentor);
 

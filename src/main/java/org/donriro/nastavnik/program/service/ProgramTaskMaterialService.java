@@ -5,9 +5,11 @@ import org.donriro.nastavnik.notification.service.NotificationService;
 import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.program.dto.request.SaveProgramTaskMaterialRequest;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskMaterialResponse;
+import org.donriro.nastavnik.program.entity.MentorshipProgram;
 import org.donriro.nastavnik.program.entity.ProgramChangeHistory;
 import org.donriro.nastavnik.program.entity.ProgramTask;
 import org.donriro.nastavnik.program.entity.ProgramTaskMaterial;
+import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
 import org.donriro.nastavnik.program.repository.ProgramChangeHistoryRepository;
 import org.donriro.nastavnik.program.repository.ProgramTaskMaterialRepository;
 import org.donriro.nastavnik.program.repository.ProgramTaskRepository;
@@ -37,6 +39,7 @@ public class ProgramTaskMaterialService {
     private final ProgramTaskMaterialRepository materialRepository;
     private final ProgramChangeHistoryRepository historyRepository;
     private final NotificationService notificationService;
+    private final MentorshipProgramRepository programRepository;
 
     /**
      * Возвращает ссылки задачи обоим участникам пары.
@@ -63,6 +66,13 @@ public class ProgramTaskMaterialService {
     public ProgramTaskMaterialResponse create(Long programId, Long taskId, SaveProgramTaskMaterialRequest request) {
         User actor = getCurrentUser();
         requireActiveAccount(actor);
+
+        // Сначала блокируем ППН, чтобы синхронизировать изменение материалов
+        // с операцией завершения программы.
+        var program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+
+        requireProgramInProgress(program);
 
         ProgramTask task = findTaskForUpdate(programId, taskId);
         requireEditableTask(task);
@@ -103,6 +113,13 @@ public class ProgramTaskMaterialService {
         User actor = getCurrentUser();
         requireActiveAccount(actor);
 
+        // Сначала блокируем ППН, чтобы синхронизировать изменение материалов
+        // с операцией завершения программы.
+        var program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+
+        requireProgramInProgress(program);
+
         ProgramTask task = findTaskForUpdate(programId, taskId);
         requireEditableTask(task);
 
@@ -139,6 +156,13 @@ public class ProgramTaskMaterialService {
         User actor = getCurrentUser();
         requireActiveAccount(actor);
 
+        // Сначала блокируем ППН, чтобы синхронизировать изменение материалов
+        // с операцией завершения программы.
+        var program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+
+        requireProgramInProgress(program);
+
         ProgramTask task = findTaskForUpdate(programId, taskId);
         requireEditableTask(task);
 
@@ -159,6 +183,12 @@ public class ProgramTaskMaterialService {
                 actorName(actor) + " удалил(а) материал задачи: " + task.getTitle(),
                 materialId
         );
+    }
+
+    private void requireProgramInProgress(MentorshipProgram program) {
+        if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять материалы можно только в ППН, находящейся в реализации.");
+        }
     }
 
     private ProgramTask findTask(Long programId, Long taskId) {
