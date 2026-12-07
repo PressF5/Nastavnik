@@ -133,10 +133,6 @@ public class ProfessionalDeficitService {
 
         ProfessionalDeficit deficit = findDeficit(programId, deficitId);
 
-        if (deficit.getStatus() == ProfessionalDeficitStatus.REJECTED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Отклонённый профессиональный дефицит нельзя редактировать. Создайте новый.");
-        }
-
         Map<String, Object> oldValues = snapshot(deficit);
 
         deficit.setTitle(request.title().trim());
