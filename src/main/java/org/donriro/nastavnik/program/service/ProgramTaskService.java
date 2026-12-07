@@ -6,6 +6,7 @@ import org.donriro.nastavnik.notification.service.NotificationService;
 import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.program.dto.request.CreateProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.ReviewProgramTaskRequest;
+import org.donriro.nastavnik.program.dto.request.UpdateProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateProgramTaskResultRequest;
 import org.donriro.nastavnik.program.dto.response.ProgramEventResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskDeficitResponse;
@@ -72,7 +73,7 @@ public class ProgramTaskService {
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Этап не найден в указанной ППН."));
 
-        validateTaskDates(request, program, stage);
+        validateTaskDates(request.startDate(), request.dueDate(), program, stage);
 
         List<ProfessionalDeficit> selectedDeficits = resolveApprovedDeficits(programId, request.deficitIds());
 
@@ -117,6 +118,88 @@ public class ProgramTaskService {
         );
 
         return toResponse(savedTask);
+    }
+
+    /**
+     * Изменяет параметры задачи наставником.
+     *
+     * Наставник может изменить этап, содержание, сроки и связанные
+     * согласованные профессиональные дефициты.
+     *
+     * Результаты, заполненные наставляемым, и статус задачи не изменяются.
+     */
+    @Transactional
+    public ProgramTaskResponse update(Long programId, Long taskId, UpdateProgramTaskRequest request) {
+        User mentor = getCurrentUser();
+
+        requireRole(mentor, RoleCode.MENTOR);
+        requireActiveAccount(mentor);
+
+        ProgramTask task = findTaskForUpdate(programId, taskId);
+
+        requireProgramStatus(task);
+        requireMentor(task, mentor);
+
+        if (task.getStatus() != ProgramTaskStatus.PLANNED
+                && task.getStatus() != ProgramTaskStatus.IN_PROGRESS
+                && task.getStatus() != ProgramTaskStatus.REVISION_REQUIRED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Редактировать можно только задачи, которые ещё не отправлены на проверку или возвращены на доработку.");
+        }
+
+        MentorshipProgram program = task.getProgram();
+
+        ProgramStage stage = program.getStages()
+                .stream()
+                .filter(item -> item.getId().equals(request.stageId()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Этап не найден в указанной ППН."));
+
+        validateTaskDates(request.startDate(), request.dueDate(), program, stage);
+
+        List<ProfessionalDeficit> selectedDeficits =
+                resolveApprovedDeficits(programId, request.deficitIds());
+
+        Map<String, Object> oldValues = createTaskSnapshot(task);
+
+        // Обновляем основные параметры задачи.
+        task.setStage(stage);
+        task.setTitle(request.title().trim());
+        task.setDirection(normalizeText(request.direction()));
+        task.setDescription(normalizeText(request.description()));
+        task.setGoal(request.goal().trim());
+        task.setMentorActivity(normalizeText(request.mentorActivity()));
+        task.setMenteeActivity(normalizeText(request.menteeActivity()));
+        task.setStartDate(request.startDate());
+        task.setDueDate(request.dueDate());
+        task.setExpectedResult(request.expectedResult().trim());
+
+        // Заменяем связи с профессиональными дефицитами.
+        task.getDeficitLinks().clear();
+
+        for (ProfessionalDeficit deficit : selectedDeficits) {
+            ProgramTaskDeficit link = new ProgramTaskDeficit();
+            link.setTask(task);
+            link.setDeficit(deficit);
+
+            task.getDeficitLinks().add(link);
+        }
+
+        Map<String, Object> newValues = createTaskSnapshot(task);
+
+        saveTaskHistory(task, mentor, oldValues, newValues);
+
+        notificationService.create(
+                program.getMentorship().getMentee(),
+                mentor,
+                NotificationType.TASK_UPDATED,
+                "Изменена задача ППН",
+                "Наставник изменил параметры задачи: " + task.getTitle(),
+                "TASK",
+                task.getId()
+        );
+
+        return toResponse(task);
     }
 
     /**
@@ -347,6 +430,37 @@ public class ProgramTaskService {
         return values;
     }
 
+    /**
+     * Формирует снимок редактируемых параметров задачи для истории ППН.
+     */
+    private Map<String, Object> createTaskSnapshot(ProgramTask task) {
+        Map<String, Object> values = new LinkedHashMap<>();
+
+        values.put("stageId", task.getStage().getId());
+        values.put("stageType", task.getStage().getStageType().name());
+        values.put("title", task.getTitle());
+        values.put("direction", task.getDirection());
+        values.put("description", task.getDescription());
+        values.put("goal", task.getGoal());
+        values.put("mentorActivity", task.getMentorActivity());
+        values.put("menteeActivity", task.getMenteeActivity());
+        values.put("startDate", task.getStartDate() == null ? null : task.getStartDate().toString());
+        values.put("dueDate", task.getDueDate().toString());
+        values.put("expectedResult", task.getExpectedResult());
+
+        values.put("deficits", task.getDeficitLinks()
+                .stream()
+                .map(link -> {
+                    Map<String, Object> deficit = new LinkedHashMap<>();
+                    deficit.put("id", link.getDeficit().getId());
+                    deficit.put("title", link.getDeficit().getTitle());
+                    return deficit;
+                })
+                .toList());
+
+        return values;
+    }
+
     private Map<String, Object> createStatusSnapshot(ProgramTask task) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("status", task.getStatus().name());
@@ -375,12 +489,9 @@ public class ProgramTaskService {
     }
 
     /**
-     * Проверяет сроки задачи относительно ППН и её этапа.
+     * Проверяет сроки задачи относительно ППН и выбранного этапа.
      */
-    private void validateTaskDates(CreateProgramTaskRequest request, MentorshipProgram program, ProgramStage stage) {
-        LocalDate startDate = request.startDate();
-        LocalDate dueDate = request.dueDate();
-
+    private void validateTaskDates(LocalDate startDate, LocalDate dueDate, MentorshipProgram program, ProgramStage stage) {
         if (startDate != null && dueDate.isBefore(startDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Срок выполнения задачи не может быть раньше даты её начала.");
         }

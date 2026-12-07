@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.program.dto.request.CreateProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.ReviewProgramTaskRequest;
+import org.donriro.nastavnik.program.dto.request.UpdateProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateProgramTaskResultRequest;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskResponse;
 import org.donriro.nastavnik.program.service.ProgramTaskService;
@@ -66,5 +67,14 @@ public class ProgramTaskController {
     @PreAuthorize("hasRole('MENTOR')")
     public ResponseEntity<ProgramTaskResponse> review(@PathVariable Long programId, @PathVariable Long taskId, @Valid @RequestBody ReviewProgramTaskRequest request) {
         return ResponseEntity.ok(taskService.review(programId, taskId, request));
+    }
+
+    /**
+     * Изменяет параметры задачи наставником.
+     */
+    @PutMapping("/tasks/{taskId}")
+    @PreAuthorize("hasRole('MENTOR')")
+    public ResponseEntity<ProgramTaskResponse> update(@PathVariable Long programId, @PathVariable Long taskId, @Valid @RequestBody UpdateProgramTaskRequest request) {
+        return ResponseEntity.ok(taskService.update(programId, taskId, request));
     }
 }

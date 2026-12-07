@@ -15,6 +15,7 @@ public enum NotificationType {
 
     // Задачи ППН
     TASK_ASSIGNED,
+    TASK_UPDATED,
     TASK_SUBMITTED,
     TASK_REVISION_REQUIRED,
     TASK_COMPLETED,
