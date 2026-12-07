@@ -14,6 +14,7 @@ import org.donriro.nastavnik.event.status.EventLevel;
 import org.donriro.nastavnik.event.status.EventStatus;
 import org.donriro.nastavnik.mentorship.entity.AcademicYear;
 import org.donriro.nastavnik.mentorship.repository.AcademicYearRepository;
+import org.donriro.nastavnik.program.repository.ProgramEventRepository;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.repository.UserRepository;
 import org.donriro.nastavnik.user.role.RoleCode;
@@ -47,6 +48,7 @@ public class EventService {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final AcademicYearRepository academicYearRepository;
+    private final ProgramEventRepository programEventRepository;
 
     /**
      * Создаёт мероприятие в пределах полномочий текущего администратора.
@@ -276,6 +278,10 @@ public class EventService {
         checkEventAccess(actor, event);
 
         validateCurrentAcademicYear(event);
+
+        if (programEventRepository.existsByEvent_Id(eventId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Мероприятие уже используется в ППН. Деактивируйте его вместо удаления.");
+        }
 
         eventRepository.delete(event);
     }

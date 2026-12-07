@@ -2,6 +2,8 @@ package org.donriro.nastavnik.program.service;
 
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.event.entity.Event;
+import org.donriro.nastavnik.mentorship.entity.AcademicYear;
+import org.donriro.nastavnik.mentorship.repository.AcademicYearRepository;
 import org.donriro.nastavnik.notification.service.NotificationService;
 import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.program.dto.request.CreateProgramTaskRequest;
@@ -27,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,6 +41,8 @@ import java.util.Map;
 @Transactional(readOnly = true)
 public class ProgramTaskService {
 
+    private final Clock platformClock;
+    private final AcademicYearRepository academicYearRepository;
     private final ProgramTaskRepository taskRepository;
     private final MentorshipProgramRepository programRepository;
     private final ProgramChangeHistoryRepository historyRepository;
@@ -67,6 +72,9 @@ public class ProgramTaskService {
         if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Создавать задачи можно только в согласованной ППН, находящейся в реализации.");
         }
+
+        // Новые задачи разрешено создавать только в течение учебного года пары.
+        requireCurrentAcademicYear(program);
 
         ProgramStage stage = program.getStages().stream()
                 .filter(item -> item.getId().equals(stageId))
@@ -396,6 +404,22 @@ public class ProgramTaskService {
         saveTaskHistory(task, mentor, oldValues, newValues);
 
         return toResponse(task);
+    }
+
+    /**
+     * Проверяет, что учебный год пары действует на текущую дату.
+     */
+    private void requireCurrentAcademicYear(MentorshipProgram program) {
+        LocalDate today = LocalDate.now(platformClock);
+
+        AcademicYear currentYear = academicYearRepository.findByDate(today)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "На текущую дату нет действующего учебного года."));
+
+        AcademicYear programYear = program.getMentorship().getAcademicYear();
+
+        if (!currentYear.getId().equals(programYear.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Создавать новые задачи можно только в течение учебного года этой пары.");
+        }
     }
 
     /**

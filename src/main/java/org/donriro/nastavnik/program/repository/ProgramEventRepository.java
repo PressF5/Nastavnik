@@ -56,4 +56,6 @@ public interface ProgramEventRepository extends JpaRepository<ProgramEvent, Long
     List<Long> findEventIdsByProgramId(@Param("programId") Long programId);
 
     boolean existsByProgram_Id(Long programId);
+
+    boolean existsByEvent_Id(Long eventId);
 }

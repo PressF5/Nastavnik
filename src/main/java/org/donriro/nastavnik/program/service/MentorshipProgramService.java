@@ -3,6 +3,7 @@ package org.donriro.nastavnik.program.service;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.mentorship.entity.AcademicYear;
 import org.donriro.nastavnik.mentorship.entity.Mentorship;
+import org.donriro.nastavnik.mentorship.repository.AcademicYearRepository;
 import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
 import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.notification.service.NotificationService;
@@ -18,10 +19,7 @@ import org.donriro.nastavnik.program.entity.MentorshipProgram;
 import org.donriro.nastavnik.program.entity.ProgramChangeHistory;
 import org.donriro.nastavnik.program.entity.ProgramStage;
 import org.donriro.nastavnik.program.entity.ProgramTask;
-import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
-import org.donriro.nastavnik.program.repository.ProgramApprovalRepository;
-import org.donriro.nastavnik.program.repository.ProgramChangeHistoryRepository;
-import org.donriro.nastavnik.program.repository.ProgramTaskRepository;
+import org.donriro.nastavnik.program.repository.*;
 import org.donriro.nastavnik.program.status.*;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.entity.User;
@@ -34,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
@@ -43,12 +42,15 @@ import java.util.*;
 @Transactional(readOnly = true)
 public class MentorshipProgramService {
 
+    private final Clock platformClock;
     private final MentorshipRepository mentorshipRepository;
     private final MentorshipProgramRepository programRepository;
     private final ProgramChangeHistoryRepository historyRepository;
     private final NotificationService notificationService;
     private final ProgramApprovalRepository approvalRepository;
     private final ProgramTaskRepository taskRepository;
+    private final AcademicYearRepository academicYearRepository;
+    private final ProfessionalDeficitRepository deficitRepository;
 
     /**
      * Создаёт ППН для действующей пары наставничества.
@@ -76,6 +78,9 @@ public class MentorshipProgramService {
         }
 
         AcademicYear academicYear = mentorship.getAcademicYear();
+
+        // Новую ППН можно создать только в действующем учебном году.
+        requireCurrentAcademicYear(academicYear);
 
         validateProgramDates(request, academicYear);
 
@@ -378,6 +383,15 @@ public class MentorshipProgramService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Завершить можно только ППН, находящуюся в реализации.");
         }
 
+        // Нельзя завершить ППН, пока остаются дефициты,
+        // ожидающие согласования или возвращённые на доработку.
+        boolean hasUnresolvedDeficits = deficitRepository.existsByProgram_IdAndStatusIn(programId,
+                List.of(ProfessionalDeficitStatus.PENDING_REVIEW, ProfessionalDeficitStatus.REVISION_REQUIRED));
+
+        if (hasUnresolvedDeficits) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя завершить ППН: имеются профессиональные дефициты, ожидающие согласования или доработки.");
+        }
+
         String finalConclusion = normalizeText(request.finalConclusion());
         String completionReason = normalizeText(request.completionReason());
 
@@ -478,6 +492,20 @@ public class MentorshipProgramService {
                         approval.getCreatedAt()
                 ))
                 .toList();
+    }
+
+    /**
+     * Проверяет, что учебный год пары действует на текущую дату.
+     */
+    private void requireCurrentAcademicYear(AcademicYear academicYear) {
+        LocalDate today = LocalDate.now(platformClock);
+
+        AcademicYear currentYear = academicYearRepository.findByDate(today)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "На текущую дату нет действующего учебного года."));
+
+        if (!currentYear.getId().equals(academicYear.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Создавать новые ППН можно только в течение учебного года этой пары.");
+        }
     }
 
     /**
