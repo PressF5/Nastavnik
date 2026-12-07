@@ -7,6 +7,7 @@ import org.donriro.nastavnik.program.dto.request.CreateProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.ReviewProgramTaskRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateProgramTaskResultRequest;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskDeficitResponse;
+import org.donriro.nastavnik.program.dto.response.ProgramTaskEventResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramTaskResponse;
 import org.donriro.nastavnik.program.entity.*;
 import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
@@ -490,6 +491,10 @@ public class ProgramTaskService {
                                 link.getDeficit().getPriority(),
                                 link.getDeficit().getStatus()
                         ))
+                        .toList(),
+                task.getEventLinks()
+                        .stream()
+                        .map(ProgramTaskEventResponse::from)
                         .toList()
         );
     }

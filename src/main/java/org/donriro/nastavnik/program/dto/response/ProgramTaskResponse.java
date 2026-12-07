@@ -29,6 +29,7 @@ public record ProgramTaskResponse(
         String createdByName,
         Instant createdAt,
         Instant updatedAt,
-        List<ProgramTaskDeficitResponse> deficits
+        List<ProgramTaskDeficitResponse> deficits,
+        List<ProgramTaskEventResponse> events
 ) {
 }
