@@ -12,6 +12,7 @@ import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.ReviewMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
+import org.donriro.nastavnik.program.dto.response.ProgramApprovalResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramChangeHistoryResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramStageResponse;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
@@ -592,6 +593,45 @@ public class MentorshipProgramService {
         );
 
         return toResponse(program);
+    }
+
+    /**
+     * Возвращает историю согласований ППН.
+     *
+     * Доступна только наставнику и наставляемому конкретной пары.
+     */
+    @Transactional(readOnly = true)
+    public List<ProgramApprovalResponse> getApprovals(Long programId) {
+        User currentUser = getCurrentUser();
+
+        requireActiveAccount(currentUser);
+
+        MentorshipProgram program = programRepository.findById(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+
+        Mentorship mentorship = program.getMentorship();
+
+        boolean isMentor = mentorship.getMentor().getId().equals(currentUser.getId());
+        boolean isMentee = mentorship.getMentee().getId().equals(currentUser.getId());
+
+        if (!isMentor && !isMentee) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к истории согласований этой ППН.");
+        }
+
+        return approvalRepository
+                .findAllByProgram_IdOrderByCreatedAtAsc(programId)
+                .stream()
+                .map(approval -> new ProgramApprovalResponse(
+                        approval.getId(),
+                        programId,
+                        approval.getReviewer().getId(),
+                        buildFullName(approval.getReviewer()),
+                        approval.getReviewerSide(),
+                        approval.getDecision(),
+                        approval.getComment(),
+                        approval.getCreatedAt()
+                ))
+                .toList();
     }
 
     /**

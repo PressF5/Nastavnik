@@ -7,6 +7,7 @@ import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.ReviewMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
+import org.donriro.nastavnik.program.dto.response.ProgramApprovalResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramChangeHistoryResponse;
 import org.donriro.nastavnik.program.service.MentorshipProgramService;
 import org.springframework.http.HttpStatus;
@@ -86,5 +87,14 @@ public class MentorshipProgramController {
     @PreAuthorize("hasRole('MENTEE')")
     public ResponseEntity<MentorshipProgramResponse> review(@PathVariable Long programId, @Valid @RequestBody ReviewMentorshipProgramRequest request) {
         return ResponseEntity.ok(programService.reviewByMentee(programId, request));
+    }
+
+    /**
+     * Возвращает историю согласований ППН.
+     */
+    @GetMapping("/api/mentorship-programs/{programId}/approvals")
+    @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
+    public ResponseEntity<List<ProgramApprovalResponse>> getApprovals(@PathVariable Long programId) {
+        return ResponseEntity.ok(programService.getApprovals(programId));
     }
 }
