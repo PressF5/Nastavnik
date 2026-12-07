@@ -1,5 +1,6 @@
 package org.donriro.nastavnik.program.dto.response;
 
+import org.donriro.nastavnik.program.status.ProgramCompletionType;
 import org.donriro.nastavnik.program.status.ProgramStatus;
 
 import java.time.Instant;
@@ -17,6 +18,10 @@ public record MentorshipProgramResponse(
         String curatorName,
         Instant createdAt,
         Instant updatedAt,
-        List<ProgramStageResponse> stages
+        List<ProgramStageResponse> stages,
+        ProgramCompletionType completionType,
+        String completionReason,
+        String finalConclusion,
+        Instant completedAt
 ) {
 }

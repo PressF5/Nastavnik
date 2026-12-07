@@ -7,6 +7,7 @@ import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
 import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.notification.service.NotificationService;
 import org.donriro.nastavnik.notification.status.NotificationType;
+import org.donriro.nastavnik.program.dto.request.CompleteMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.ReviewMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
@@ -20,6 +21,7 @@ import org.donriro.nastavnik.program.entity.ProgramStage;
 import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
 import org.donriro.nastavnik.program.repository.ProgramApprovalRepository;
 import org.donriro.nastavnik.program.repository.ProgramChangeHistoryRepository;
+import org.donriro.nastavnik.program.repository.ProgramTaskRepository;
 import org.donriro.nastavnik.program.status.*;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.entity.User;
@@ -32,6 +34,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -45,6 +48,7 @@ public class MentorshipProgramService {
     private final ProgramChangeHistoryRepository historyRepository;
     private final NotificationService notificationService;
     private final ProgramApprovalRepository approvalRepository;
+    private final ProgramTaskRepository taskRepository;
 
     /**
      * Создаёт ППН для действующей пары наставничества.
@@ -500,6 +504,104 @@ public class MentorshipProgramService {
     }
 
     /**
+     * Завершает ППН.
+     *
+     * Успешное завершение возможно только после выполнения всех задач
+     * и заполнения наставником итогового заключения.
+     *
+     * Досрочное завершение требует обязательной причины.
+     */
+    @Transactional
+    public MentorshipProgramResponse complete(Long programId, CompleteMentorshipProgramRequest request) {
+        User mentor = getCurrentUser();
+
+        requireRole(mentor, RoleCode.MENTOR);
+        requireActiveAccount(mentor);
+
+        MentorshipProgram program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+
+        Mentorship mentorship = program.getMentorship();
+
+        if (!mentorship.getMentor().getId().equals(mentor.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Только наставник этой пары может завершить ППН.");
+        }
+
+        if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Завершить можно только ППН, находящуюся в реализации.");
+        }
+
+        String finalConclusion = normalizeText(request.finalConclusion());
+        String completionReason = normalizeText(request.completionReason());
+
+        if (request.completionType() == ProgramCompletionType.SUCCESSFUL) {
+
+            if (finalConclusion == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для успешного завершения необходимо заполнить итоговое заключение наставника.");
+            }
+
+            long totalTasks = taskRepository.countByProgram_Id(programId);
+
+            long completedTasks = taskRepository.countByProgram_IdAndStatus(programId, ProgramTaskStatus.COMPLETED);
+
+            if (totalTasks != completedTasks) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя успешно завершить ППН: не все задачи выполнены и подтверждены наставником.");
+            }
+
+            // Для успешного завершения причина досрочного завершения не нужна.
+            completionReason = null;
+
+        } else if (request.completionType() == ProgramCompletionType.EARLY_TERMINATION) {
+
+            if (completionReason == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для досрочного завершения необходимо указать причину.");
+            }
+        }
+
+        Map<String, Object> oldValues = createProgramSnapshot(program);
+
+        program.setStatus(ProgramStatus.COMPLETED);
+        program.setCompletedAt(Instant.now());
+        program.setCompletionType(request.completionType());
+        program.setCompletionReason(completionReason);
+        program.setFinalConclusion(finalConclusion);
+
+        Map<String, Object> newValues = createProgramSnapshot(program);
+
+        saveHistory(
+                program,
+                ProgramChangeEntityType.PROGRAM,
+                program.getId(),
+                oldValues,
+                newValues,
+                mentor,
+                ProgramChangeAction.UPDATED
+        );
+
+        notificationService.create(
+                mentorship.getMentee(),
+                mentor,
+                NotificationType.PROGRAM_COMPLETED,
+                "Программа наставничества завершена",
+                request.completionType() == ProgramCompletionType.SUCCESSFUL
+                        ? "Наставник успешно завершил программу наставничества."
+                        : "Наставник досрочно завершил программу наставничества. Причина: "
+                        + completionReason,
+                "PROGRAM",
+                program.getId()
+        );
+
+        return toResponse(program);
+    }
+
+    /**
+     * Нормализует текстовые значения.
+     */
+    private String normalizeText(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    /**
      * Формирует снимок основных полей ППН.
      */
     private Map<String, Object> createProgramSnapshot(MentorshipProgram program) {
@@ -510,6 +612,10 @@ public class MentorshipProgramService {
         values.put("status", program.getStatus().name());
         values.put("startDate", program.getStartDate() == null ? null : program.getStartDate().toString());
         values.put("endDate", program.getEndDate() == null ? null : program.getEndDate().toString());
+        values.put("completionType", program.getCompletionType() == null ? null : program.getCompletionType().name());
+        values.put("completionReason", program.getCompletionReason());
+        values.put("finalConclusion", program.getFinalConclusion());
+        values.put("completedAt", program.getCompletedAt() == null ? null : program.getCompletedAt().toString());
 
         return values;
     }
@@ -679,7 +785,11 @@ public class MentorshipProgramService {
                                 stage.getExpectedResults(),
                                 stage.getSortOrder()
                         ))
-                        .toList()
+                        .toList(),
+                program.getCompletionType(),
+                program.getCompletionReason(),
+                program.getFinalConclusion(),
+                program.getCompletedAt()
         );
     }
 }

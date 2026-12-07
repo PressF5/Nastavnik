@@ -12,6 +12,8 @@ import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
 import org.donriro.nastavnik.mentorship.status.MentorshipDecision;
 import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.profile.value.service.ProfileValueService;
+import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
+import org.donriro.nastavnik.program.status.ProgramStatus;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.repository.UserRepository;
@@ -48,6 +50,7 @@ public class MentorshipService {
     private final UserRepository userRepository;
     private final ProfileValueService profileValueService;
     private final MentorParticipationRepository mentorParticipationRepository;
+    private final MentorshipProgramRepository programRepository;
 
     /**
      * Администратор ОО создаёт предварительную заявку
@@ -541,6 +544,14 @@ public class MentorshipService {
         if (mentorship.getStatus() != MentorshipStatus.ACCEPTED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Завершить можно только действующее наставничество.");
         }
+
+        // Если для пары создана ППН, сначала необходимо завершить её.
+        programRepository.findByMentorship_Id(mentorshipId)
+                .ifPresent(program -> {
+                    if (program.getStatus() != ProgramStatus.COMPLETED) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя завершить наставничество, пока программа ППН не завершена.");
+                    }
+                });
 
         MentorshipStatus oldStatus = mentorship.getStatus();
 

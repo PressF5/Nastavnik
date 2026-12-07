@@ -74,4 +74,7 @@ public class MentorshipProgram extends BaseEntity {
     @OneToMany(mappedBy = "program", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("createdAt ASC")
     private List<ProgramEvent> events = new ArrayList<>();
+
+    @Column(name = "final_conclusion", columnDefinition = "TEXT")
+    private String finalConclusion;
 }

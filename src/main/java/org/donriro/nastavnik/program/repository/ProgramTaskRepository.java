@@ -3,6 +3,7 @@ package org.donriro.nastavnik.program.repository;
 
 import jakarta.persistence.LockModeType;
 import org.donriro.nastavnik.program.entity.ProgramTask;
+import org.donriro.nastavnik.program.status.ProgramTaskStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -71,4 +72,14 @@ public interface ProgramTaskRepository extends JpaRepository<ProgramTask, Long> 
      * Проверяет наличие задач в ППН.
      */
     boolean existsByProgram_Id(Long programId);
+
+    /**
+     * Возвращает количество всех задач ППН.
+     */
+    long countByProgram_Id(Long programId);
+
+    /**
+     * Возвращает количество задач ППН с указанным статусом.
+     */
+    long countByProgram_IdAndStatus(Long programId, ProgramTaskStatus status);
 }

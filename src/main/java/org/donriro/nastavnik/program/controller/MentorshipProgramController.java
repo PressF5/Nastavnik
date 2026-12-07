@@ -2,8 +2,8 @@ package org.donriro.nastavnik.program.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.donriro.nastavnik.program.dto.request.CompleteMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
-import org.donriro.nastavnik.program.dto.request.ReviewMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramChangeHistoryResponse;
@@ -61,20 +61,11 @@ public class MentorshipProgramController {
     }
 
     /**
-     * Наставник утверждает ППН и отправляет её наставляемому.
+     * Завершает программу наставничества.
      */
-    @PostMapping("/api/mentorship-programs/{programId}/submit-for-approval")
+    @PostMapping("/api/mentorship-programs/{programId}/complete")
     @PreAuthorize("hasRole('MENTOR')")
-    public ResponseEntity<MentorshipProgramResponse> submitForMenteeApproval(@PathVariable Long programId) {
-        return ResponseEntity.ok(programService.submitForMenteeApproval(programId));
-    }
-
-    /**
-     * Наставляемый согласовывает ППН или возвращает её на доработку.
-     */
-    @PostMapping("/api/mentorship-programs/{programId}/review")
-    @PreAuthorize("hasRole('MENTEE')")
-    public ResponseEntity<MentorshipProgramResponse> reviewByMentee(@PathVariable Long programId, @Valid @RequestBody ReviewMentorshipProgramRequest request) {
-        return ResponseEntity.ok(programService.reviewByMentee(programId, request));
+    public ResponseEntity<MentorshipProgramResponse> complete(@PathVariable Long programId, @Valid @RequestBody CompleteMentorshipProgramRequest request) {
+        return ResponseEntity.ok(programService.complete(programId, request));
     }
 }
