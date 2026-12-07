@@ -51,9 +51,6 @@ public class ProgramEventService {
     /**
      * Возвращает мероприятия, которые можно добавить в ППН.
      */
-    /**
-     * Возвращает мероприятия, которые можно добавить в ППН.
-     */
     public List<ProgramEventResponse.EventDetailsResponse> getAvailable(Long programId) {
         User actor = getCurrentUser();
 
@@ -83,9 +80,6 @@ public class ProgramEventService {
                 .toList();
     }
 
-    /**
-     * Возвращает мероприятия, уже добавленные в ППН.
-     */
     /**
      * Возвращает мероприятия, уже добавленные в ППН.
      */
