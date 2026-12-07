@@ -143,3 +143,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/047-create-program-document-generation.sql
+
+  - include:
+      file: db/changelog/048-create-program-task-comment.sql

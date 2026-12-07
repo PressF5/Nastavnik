@@ -22,6 +22,7 @@ public enum NotificationType {
     TASK_MATERIAL_ADDED,
     TASK_MATERIAL_UPDATED,
     TASK_MATERIAL_DELETED,
+    TASK_COMMENT_ADDED,
 
     // Профессиональные дефициты
     DEFICIT_CREATED,
