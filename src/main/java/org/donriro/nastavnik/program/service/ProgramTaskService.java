@@ -122,9 +122,6 @@ public class ProgramTaskService {
     /**
      * Возвращает все задачи ППН.
      */
-    /**
-     * Возвращает все задачи ППН.
-     */
     public List<ProgramTaskResponse> getAll(Long programId) {
         User currentUser = getCurrentUser();
 
@@ -139,9 +136,6 @@ public class ProgramTaskService {
         return toResponses(tasks);
     }
 
-    /**
-     * Возвращает задачи конкретного этапа ППН.
-     */
     /**
      * Возвращает задачи конкретного этапа ППН.
      */

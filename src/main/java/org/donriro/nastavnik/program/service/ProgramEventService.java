@@ -72,10 +72,13 @@ public class ProgramEventService {
 
         List<Event> events = eventRepository.findAvailableForMentorship(regionId, msuId, academicYear.getId());
 
-        Map<Long, ProgramEventResponse.EventDetailsResponse> eventDetails = eventDetailsMapper.toMap(events);
-
-        return events.stream()
+        List<Event> availableEvents = events.stream()
                 .filter(event -> !linkedEventIds.contains(event.getId()))
+                .toList();
+
+        Map<Long, ProgramEventResponse.EventDetailsResponse> eventDetails = eventDetailsMapper.toMap(availableEvents);
+
+        return availableEvents.stream()
                 .map(event -> eventDetails.get(event.getId()))
                 .toList();
     }
