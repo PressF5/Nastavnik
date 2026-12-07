@@ -28,19 +28,21 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ValidationErrorResponse> handleValidation(MethodArgumentNotValidException exception) {
+    public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException exception) {
         Map<String, List<String>> fieldErrors = new LinkedHashMap<>();
 
-        exception.getBindingResult().getFieldErrors().forEach(error -> fieldErrors.computeIfAbsent(error.getField(), key -> new ArrayList<>()).add(error.getDefaultMessage()));
+        exception.getBindingResult()
+                .getFieldErrors()
+                .forEach(error -> fieldErrors
+                        .computeIfAbsent(error.getField(), key -> new ArrayList<>())
+                        .add(error.getDefaultMessage()));
 
-        //        .stream()
-        //        .collect(Collectors.groupingBy(
-        //                FieldError::getField,
-        //                LinkedHashMap::new,
-        //                Collectors.mapping(FieldError::getDefaultMessage, Collectors.toList())
-        //        ));
-
-        ValidationErrorResponse response = new ValidationErrorResponse(ErrorCode.VALIDATION_ERROR, "Некорректные данные запроса.", fieldErrors);
+        ApiError response = new ApiError(
+                ErrorCode.VALIDATION_ERROR,
+                "Некорректные данные запроса.",
+                fieldErrors,
+                Instant.now()
+        );
 
         return ResponseEntity.badRequest().body(response);
     }
@@ -182,24 +184,33 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, Object>> handleIllegalArgument( IllegalArgumentException exception ) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of( "timestamp", Instant.now().toString(),
-                        "status", HttpStatus.BAD_REQUEST.value(),
-                        "error", "Bad Request",
-                        "message", exception.getMessage() ));
+    public ResponseEntity<ApiError> handleIllegalArgument(IllegalArgumentException exception) {
+        return buildError(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, exception.getMessage());
     }
 
     @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, Object>> handleResponseStatusException(ResponseStatusException exception) {
+    public ResponseEntity<ApiError> handleResponseStatusException(ResponseStatusException exception) {
         HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
+
         String message = exception.getReason() != null ? exception.getReason() : status.getReasonPhrase();
-        return ResponseEntity.status(exception.getStatusCode())
-                .body(Map.of(
-                        "status", exception.getStatusCode().value(),
-                        "error", status.getReasonPhrase(),
-                        "message", message
-                ));
+
+        ErrorCode code = resolveErrorCode(status);
+
+        return buildError(status, code, message);
+    }
+
+    /**
+     * Определяет общий код ошибки по HTTP-статусу.
+     */
+    private ErrorCode resolveErrorCode(HttpStatus status) {
+        return switch (status) {
+            case BAD_REQUEST -> ErrorCode.INVALID_REQUEST;
+            case UNAUTHORIZED -> ErrorCode.UNAUTHORIZED;
+            case FORBIDDEN -> ErrorCode.FORBIDDEN;
+            case NOT_FOUND -> ErrorCode.RESOURCE_NOT_FOUND;
+            case CONFLICT -> ErrorCode.RESOURCE_CONFLICT;
+            default -> status.is5xxServerError() ? ErrorCode.INTERNAL_SERVER_ERROR : ErrorCode.REQUEST_FAILED;
+        };
     }
 
     private ResponseEntity<ApiError> buildError(HttpStatus status, ErrorCode code, String message) {
