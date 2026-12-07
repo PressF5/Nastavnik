@@ -9,9 +9,13 @@ import org.donriro.nastavnik.profile.options.exception.ProfileFieldOptionsRequir
 import org.donriro.nastavnik.security.exception.InvalidRefreshTokenException;
 import org.donriro.nastavnik.user.exception.*;
 import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -26,6 +30,8 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException exception) {
@@ -190,13 +196,41 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ApiError> handleResponseStatusException(ResponseStatusException exception) {
-        HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
+        HttpStatusCode status = exception.getStatusCode();
 
-        String message = exception.getReason() != null ? exception.getReason() : status.getReasonPhrase();
+        String message = exception.getReason() != null ? exception.getReason() : "Ошибка выполнения запроса.";
 
-        ErrorCode code = resolveErrorCode(status);
+        return buildError(status, resolveErrorCode(status), message);
+    }
 
-        return buildError(status, code, message);
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> handleUnreadableMessage(HttpMessageNotReadableException exception) {
+        return buildError(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, "Некорректный формат тела запроса.");
+    }
+
+    /**
+     * Последний обработчик для непредусмотренных ошибок.
+     * Не раскрывает внутренние сведения приложения клиенту.
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleUnexpectedException(Exception exception) {
+        log.error("Непредусмотренная ошибка при обработке HTTP-запроса.", exception);
+
+        return buildError(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_SERVER_ERROR, "Внутренняя ошибка сервера.");
+    }
+
+    /**
+     * Определяет код ошибки по HTTP-статусу.
+     */
+    private ErrorCode resolveErrorCode(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 400 -> ErrorCode.INVALID_REQUEST;
+            case 401 -> ErrorCode.UNAUTHORIZED;
+            case 403 -> ErrorCode.FORBIDDEN;
+            case 404 -> ErrorCode.RESOURCE_NOT_FOUND;
+            case 409 -> ErrorCode.RESOURCE_CONFLICT;
+            default -> status.is5xxServerError() ? ErrorCode.INTERNAL_SERVER_ERROR : ErrorCode.REQUEST_FAILED;
+        };
     }
 
     /**
@@ -213,7 +247,7 @@ public class GlobalExceptionHandler {
         };
     }
 
-    private ResponseEntity<ApiError> buildError(HttpStatus status, ErrorCode code, String message) {
+    private ResponseEntity<ApiError> buildError(HttpStatusCode status, ErrorCode code, String message) {
         return ResponseEntity.status(status).body(new ApiError(code, message));
     }
 }

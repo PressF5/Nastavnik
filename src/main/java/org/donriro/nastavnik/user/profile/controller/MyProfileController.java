@@ -7,6 +7,7 @@ import org.donriro.nastavnik.user.profile.dto.ChangeMyPasswordRequest;
 import org.donriro.nastavnik.user.profile.dto.MyProfileResponse;
 import org.donriro.nastavnik.user.profile.dto.UpdateMyProfileRequest;
 import org.donriro.nastavnik.user.profile.service.MyProfileService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,12 @@ public class MyProfileController {
     private static final String REFRESH_TOKEN_COOKIE = "refreshToken";
 
     private final MyProfileService myProfileService;
+
+    @Value("${app.security.cookie.secure}")
+    private boolean cookieSecure;
+
+    @Value("${app.security.cookie.same-site}")
+    private String cookieSameSite;
 
     @GetMapping
     public ResponseEntity<MyProfileResponse> getMyProfile(@AuthenticationPrincipal CustomUserDetails principal) {
@@ -40,10 +47,10 @@ public class MyProfileController {
         ResponseCookie clearCookie = ResponseCookie
                 .from(REFRESH_TOKEN_COOKIE, "")
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .path("/api/auth")
                 .maxAge(0)
-                .sameSite("Lax")
+                .sameSite(cookieSameSite)
                 .build();
 
         return ResponseEntity.noContent()

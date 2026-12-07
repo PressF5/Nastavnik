@@ -8,6 +8,7 @@ import org.donriro.nastavnik.security.principal.AuthenticationResult;
 import org.donriro.nastavnik.user.dto.request.LoginRequest;
 import org.donriro.nastavnik.user.dto.response.LoginResponse;
 import org.donriro.nastavnik.user.service.AuthenticationService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,11 @@ public class AuthenticationController {
 
     private static final String REFRESH_TOKEN_COOKIE = "refreshToken";
     private static final long REFRESH_TOKEN_MAX_AGE = 30L * 24 * 60 * 60;
+    @Value("${app.security.cookie.secure}")
+    private boolean cookieSecure;
+
+    @Value("${app.security.cookie.same-site}")
+    private String cookieSameSite;
 
     private final AuthenticationService authenticationService;
 
@@ -29,10 +35,10 @@ public class AuthenticationController {
         AuthenticationResult result = authenticationService.authenticate(request);
         ResponseCookie refreshTokenCookie = ResponseCookie.from(REFRESH_TOKEN_COOKIE, result.refreshToken())
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .path("/api/auth")
                 .maxAge(REFRESH_TOKEN_MAX_AGE)
-                .sameSite("Lax")
+                .sameSite(cookieSameSite)
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, refreshTokenCookie.toString());
 
@@ -48,10 +54,10 @@ public class AuthenticationController {
 
         ResponseCookie refreshTokenCookie = ResponseCookie.from(REFRESH_TOKEN_COOKIE, result.refreshToken())
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .path("/api/auth")
                 .maxAge(REFRESH_TOKEN_MAX_AGE)
-                .sameSite("Lax")
+                .sameSite(cookieSameSite)
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, refreshTokenCookie.toString());
 
@@ -65,10 +71,10 @@ public class AuthenticationController {
         ResponseCookie clearCookie = ResponseCookie
                 .from(REFRESH_TOKEN_COOKIE, "")
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .path("/api/auth")
                 .maxAge(0)
-                .sameSite("Lax")
+                .sameSite(cookieSameSite)
                 .build();
 
         response.addHeader(HttpHeaders.SET_COOKIE, clearCookie.toString());
