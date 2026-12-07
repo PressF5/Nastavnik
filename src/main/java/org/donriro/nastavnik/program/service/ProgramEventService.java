@@ -28,9 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -63,7 +61,7 @@ public class ProgramEventService {
         Long regionId = program.getMentorship().getMsu().getRegion().getId();
         Long msuId = program.getMentorship().getMsu().getId();
 
-        List<Long> linkedEventIds = programEventRepository.findEventIdsByProgramId(programId);
+        Set<Long> linkedEventIds = new HashSet<>(programEventRepository.findEventIdsByProgramId(programId));
 
         return eventRepository.findAvailableForMentorship(regionId, msuId, academicYear.getId())
                 .stream()
