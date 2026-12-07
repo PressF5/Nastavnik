@@ -33,6 +33,7 @@
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <io.jsonwebtoken.version>0.13.0</io.jsonwebtoken.version>
         <org.apache.pdfbox.version>3.0.8</org.apache.pdfbox.version>
+        <org.springdoc.version>3.2.1</org.springdoc.version>
         <kotlin.version>2.4.0</kotlin.version>
     </properties>
     <dependencies>
@@ -149,6 +150,11 @@
             <groupId>org.apache.pdfbox</groupId>
             <artifactId>pdfbox</artifactId>
             <version>${org.apache.pdfbox.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${org.springdoc.version}</version>
         </dependency>
         <dependency>
             <groupId>org.jetbrains.kotlin</groupId>
