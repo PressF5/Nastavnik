@@ -543,7 +543,11 @@ public class ProgramDocumentPdfGenerator {
         writer.subheading("Профессиональная деятельность в рамках мероприятий");
 
         List<ProgramEvent> eventsWithResults = events.stream()
-                .filter(event -> event.getParticipationResult() != null && !event.getParticipationResult().isBlank())
+                .filter(event ->
+                        (event.getParticipationResult() != null
+                                && !event.getParticipationResult().isBlank())
+                                || (event.getNotes() != null
+                                && !event.getNotes().isBlank()))
                 .toList();
 
         if (eventsWithResults.isEmpty()) {
@@ -773,7 +777,7 @@ public class ProgramDocumentPdfGenerator {
                     stream.beginText();
                     stream.setFont(font, titleSize);
                     stream.newLineAtOffset(LEFT_MARGIN, currentY);
-                    stream.showText((index + 1) + ". " + title);
+                    stream.showText(title);
                     stream.endText();
 
                     stream.beginText();
