@@ -140,3 +140,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/046-add-program-final-conclusion.sql
+
+  - include:
+      file: db/changelog/047-create-program-document-generation.sql
