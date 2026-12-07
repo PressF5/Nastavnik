@@ -233,20 +233,6 @@ public class GlobalExceptionHandler {
         };
     }
 
-    /**
-     * Определяет общий код ошибки по HTTP-статусу.
-     */
-    private ErrorCode resolveErrorCode(HttpStatus status) {
-        return switch (status) {
-            case BAD_REQUEST -> ErrorCode.INVALID_REQUEST;
-            case UNAUTHORIZED -> ErrorCode.UNAUTHORIZED;
-            case FORBIDDEN -> ErrorCode.FORBIDDEN;
-            case NOT_FOUND -> ErrorCode.RESOURCE_NOT_FOUND;
-            case CONFLICT -> ErrorCode.RESOURCE_CONFLICT;
-            default -> status.is5xxServerError() ? ErrorCode.INTERNAL_SERVER_ERROR : ErrorCode.REQUEST_FAILED;
-        };
-    }
-
     private ResponseEntity<ApiError> buildError(HttpStatusCode status, ErrorCode code, String message) {
         return ResponseEntity.status(status).body(new ApiError(code, message));
     }
