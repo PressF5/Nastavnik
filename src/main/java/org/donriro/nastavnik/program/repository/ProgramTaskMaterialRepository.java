@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,4 +19,7 @@ public interface ProgramTaskMaterialRepository extends JpaRepository<ProgramTask
     Optional<ProgramTaskMaterial> findByIdAndTask_Id(Long id, Long taskId);
 
     int countByTask_Id(Long taskId);
+
+    @EntityGraph(attributePaths = "createdBy")
+    List<ProgramTaskMaterial> findAllByTask_IdInOrderByTask_IdAscSortOrderAscIdAsc(Collection<Long> taskIds);
 }
