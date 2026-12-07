@@ -8,19 +8,19 @@ import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.notification.service.NotificationService;
 import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.program.dto.request.CreateMentorshipProgramRequest;
+import org.donriro.nastavnik.program.dto.request.ReviewMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.request.UpdateMentorshipProgramRequest;
 import org.donriro.nastavnik.program.dto.response.MentorshipProgramResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramChangeHistoryResponse;
 import org.donriro.nastavnik.program.dto.response.ProgramStageResponse;
 import org.donriro.nastavnik.program.entity.MentorshipProgram;
+import org.donriro.nastavnik.program.entity.ProgramApproval;
 import org.donriro.nastavnik.program.entity.ProgramChangeHistory;
 import org.donriro.nastavnik.program.entity.ProgramStage;
 import org.donriro.nastavnik.program.repository.MentorshipProgramRepository;
+import org.donriro.nastavnik.program.repository.ProgramApprovalRepository;
 import org.donriro.nastavnik.program.repository.ProgramChangeHistoryRepository;
-import org.donriro.nastavnik.program.status.ProgramChangeAction;
-import org.donriro.nastavnik.program.status.ProgramChangeEntityType;
-import org.donriro.nastavnik.program.status.ProgramStageType;
-import org.donriro.nastavnik.program.status.ProgramStatus;
+import org.donriro.nastavnik.program.status.*;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.role.RoleCode;
@@ -44,6 +44,7 @@ public class MentorshipProgramService {
     private final MentorshipProgramRepository programRepository;
     private final ProgramChangeHistoryRepository historyRepository;
     private final NotificationService notificationService;
+    private final ProgramApprovalRepository approvalRepository;
 
     /**
      * Создаёт ППН для действующей пары наставничества.
@@ -130,6 +131,163 @@ public class MentorshipProgramService {
 
         if (!isMentor && !isMentee) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ППН.");
+        }
+
+        return toResponse(program);
+    }
+
+    /**
+     * Наставник утверждает ППН и отправляет её наставляемому
+     * на окончательное согласование.
+     */
+    @Transactional
+    public MentorshipProgramResponse submitForMenteeApproval(Long programId) {
+        User mentor = getCurrentUser();
+
+        requireRole(mentor, RoleCode.MENTOR);
+        requireActiveAccount(mentor);
+
+        MentorshipProgram program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "ППН не найдена."
+                ));
+
+        Mentorship mentorship = program.getMentorship();
+
+        if (!mentorship.getMentor().getId().equals(mentor.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Вы не являетесь наставником этой пары."
+            );
+        }
+
+        if (program.getStatus() != ProgramStatus.DRAFT
+                && program.getStatus() != ProgramStatus.REVISION_REQUIRED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Отправить ППН на согласование можно только из черновика или после доработки."
+            );
+        }
+
+        Map<String, Object> oldValues = createProgramSnapshot(program);
+
+        // Сохраняем решение наставника в журнале согласований.
+        ProgramApproval approval = new ProgramApproval();
+        approval.setProgram(program);
+        approval.setReviewer(mentor);
+        approval.setReviewerSide(ProgramApprovalSide.MENTOR);
+        approval.setDecision(ProgramApprovalDecision.APPROVED);
+
+        approvalRepository.save(approval);
+
+        program.setStatus(ProgramStatus.PENDING_MENTEE_APPROVAL);
+
+        Map<String, Object> newValues = createProgramSnapshot(program);
+
+        saveHistory(
+                program,
+                ProgramChangeEntityType.PROGRAM,
+                program.getId(),
+                oldValues,
+                newValues,
+                mentor,
+                ProgramChangeAction.UPDATED
+        );
+
+        notificationService.create(
+                mentorship.getMentee(),
+                mentor,
+                NotificationType.PROGRAM_APPROVAL_REQUIRED,
+                "ППН ожидает согласования",
+                "Наставник утвердил программу наставничества и отправил её вам на согласование.",
+                "PROGRAM",
+                program.getId()
+        );
+
+        return toResponse(program);
+    }
+
+    /**
+     * Наставляемый принимает ППН или возвращает её наставнику
+     * на доработку.
+     */
+    @Transactional
+    public MentorshipProgramResponse reviewByMentee(Long programId, ReviewMentorshipProgramRequest request) {
+        User mentee = getCurrentUser();
+
+        requireRole(mentee, RoleCode.MENTEE);
+        requireActiveAccount(mentee);
+
+        MentorshipProgram program = programRepository.findByIdForUpdate(programId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+
+        Mentorship mentorship = program.getMentorship();
+
+        if (!mentorship.getMentee().getId().equals(mentee.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Вы не являетесь наставляемым этой пары.");
+        }
+
+        if (program.getStatus() != ProgramStatus.PENDING_MENTEE_APPROVAL) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "ППН сейчас не ожидает вашего согласования.");
+        }
+
+        String comment = request.comment() == null ? null : request.comment().trim();
+
+        if (request.decision() == ProgramApprovalDecision.REVISION_REQUESTED && (comment == null || comment.isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "При возврате ППН на доработку необходимо указать комментарий.");
+        }
+
+        Map<String, Object> oldValues = createProgramSnapshot(program);
+
+        // Каждое решение сохраняется отдельной записью.
+        ProgramApproval approval = new ProgramApproval();
+        approval.setProgram(program);
+        approval.setReviewer(mentee);
+        approval.setReviewerSide(ProgramApprovalSide.MENTEE);
+        approval.setDecision(request.decision());
+        approval.setComment(comment);
+
+        approvalRepository.save(approval);
+
+        if (request.decision() == ProgramApprovalDecision.APPROVED) {
+            program.setStatus(ProgramStatus.IN_PROGRESS);
+        } else {
+            program.setStatus(ProgramStatus.REVISION_REQUIRED);
+        }
+
+        Map<String, Object> newValues = createProgramSnapshot(program);
+
+        saveHistory(
+                program,
+                ProgramChangeEntityType.PROGRAM,
+                program.getId(),
+                oldValues,
+                newValues,
+                mentee,
+                ProgramChangeAction.UPDATED
+        );
+
+        if (request.decision() == ProgramApprovalDecision.APPROVED) {
+            notificationService.create(
+                    mentorship.getMentor(),
+                    mentee,
+                    NotificationType.PROGRAM_APPROVED,
+                    "ППН согласована",
+                    "Наставляемый согласовал программу наставничества. Теперь можно приступать к её реализации.",
+                    "PROGRAM",
+                    program.getId()
+            );
+        } else {
+            notificationService.create(
+                    mentorship.getMentor(),
+                    mentee,
+                    NotificationType.PROGRAM_REVISION_REQUIRED,
+                    "ППН возвращена на доработку",
+                    "Наставляемый вернул программу на доработку. Комментарий: " + comment,
+                    "PROGRAM",
+                    program.getId()
+            );
         }
 
         return toResponse(program);
@@ -349,6 +507,7 @@ public class MentorshipProgramService {
 
         values.put("title", program.getTitle());
         values.put("goal", program.getGoal());
+        values.put("status", program.getStatus().name());
         values.put("startDate", program.getStartDate() == null ? null : program.getStartDate().toString());
         values.put("endDate", program.getEndDate() == null ? null : program.getEndDate().toString());
 
