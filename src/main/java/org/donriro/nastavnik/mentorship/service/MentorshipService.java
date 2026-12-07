@@ -519,6 +519,7 @@ public class MentorshipService {
         );
     }
 
+
     /**
      * Завершает действующее наставничество.
      */
@@ -537,8 +538,10 @@ public class MentorshipService {
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
+        // Блокируем назначение тем же способом, что и при создании ППН.
+        // Это исключает гонку между созданием ППН и завершением пары.
         Mentorship mentorship = mentorshipRepository
-                .findByIdAndMentor_Id(mentorshipId, mentor.getId())
+                .findByIdAndMentor_IdForUpdate(mentorshipId, mentor.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Назначение наставничества не найдено."));
 
         if (mentorship.getStatus() != MentorshipStatus.ACCEPTED) {
@@ -571,6 +574,7 @@ public class MentorshipService {
 
         return toResponse(saved);
     }
+
 
     /**
      * Возвращает наставляемых текущей ОО,
