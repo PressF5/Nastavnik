@@ -24,8 +24,8 @@ public class NotificationController {
      * Получает страницу уведомлений текущего пользователя.
      */
     @GetMapping
-    public ResponseEntity<Page<NotificationResponse>> getNotifications(@PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(notificationService.getNotifications(pageable));
+    public ResponseEntity<Page<NotificationResponse>> getNotifications(@PageableDefault(size = 20) Pageable pageable, @RequestParam(defaultValue = "false") boolean unreadOnly) {
+        return ResponseEntity.ok(notificationService.getNotifications(pageable, unreadOnly));
     }
 
     /**

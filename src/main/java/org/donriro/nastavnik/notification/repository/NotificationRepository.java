@@ -44,4 +44,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
               and n.readAt is null
             """)
     int markAllAsRead(@Param("recipientId") Long recipientId, @Param("readAt") Instant readAt);
+
+    Page<Notification> findAllByRecipient_IdAndReadAtIsNullOrderByCreatedAtDesc(Long recipientId, Pageable pageable);
 }

@@ -40,12 +40,21 @@ public class NotificationService {
     /**
      * Возвращает уведомления текущего пользователя.
      */
-    public Page<NotificationResponse> getNotifications(Pageable pageable) {
+    /**
+     * Возвращает уведомления текущего пользователя.
+     *
+     * При unreadOnly=true возвращаются только непрочитанные уведомления.
+     */
+    public Page<NotificationResponse> getNotifications(Pageable pageable, boolean unreadOnly) {
         User currentUser = getCurrentUser();
 
-        return notificationRepository
-                .findAllByRecipient_IdOrderByCreatedAtDesc(currentUser.getId(), pageable)
-                .map(NotificationResponse::from);
+        Page<Notification> notifications = unreadOnly
+                ? notificationRepository
+                .findAllByRecipient_IdAndReadAtIsNullOrderByCreatedAtDesc(currentUser.getId(), pageable)
+                : notificationRepository
+                .findAllByRecipient_IdOrderByCreatedAtDesc(currentUser.getId(), pageable);
+
+        return notifications.map(NotificationResponse::from);
     }
 
     /**
