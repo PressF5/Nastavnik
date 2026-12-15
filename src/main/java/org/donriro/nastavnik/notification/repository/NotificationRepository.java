@@ -45,5 +45,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             """)
     int markAllAsRead(@Param("recipientId") Long recipientId, @Param("readAt") Instant readAt);
 
+    @EntityGraph(attributePaths = "actor")
     Page<Notification> findAllByRecipient_IdAndReadAtIsNullOrderByCreatedAtDesc(Long recipientId, Pageable pageable);
 }
