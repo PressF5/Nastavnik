@@ -2,10 +2,13 @@ package org.donriro.nastavnik.notification.service;
 
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.notification.dto.response.NotificationResponse;
+import org.donriro.nastavnik.notification.dto.response.NotificationTargetResponse;
 import org.donriro.nastavnik.notification.dto.response.NotificationUnreadCountResponse;
 import org.donriro.nastavnik.notification.entity.Notification;
 import org.donriro.nastavnik.notification.repository.NotificationRepository;
 import org.donriro.nastavnik.notification.status.NotificationType;
+import org.donriro.nastavnik.program.entity.MentorshipProgram;
+import org.donriro.nastavnik.program.repository.*;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.status.AccountStatus;
@@ -27,6 +30,12 @@ import java.util.Objects;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final MentorshipProgramRepository mentorshipProgramRepository;
+    private final ProgramTaskRepository programTaskRepository;
+    private final ProfessionalDeficitRepository professionalDeficitRepository;
+    private final ProgramTaskMaterialRepository programTaskMaterialRepository;
+    private final ProgramEventRepository programEventRepository;
+    private final ProgramTaskEventRepository programTaskEventRepository;
 
     /**
      * Возвращает уведомления текущего пользователя.
@@ -104,6 +113,129 @@ public class NotificationService {
         notification.setRelatedEntityId(relatedEntityId);
 
         notificationRepository.save(notification);
+    }
+
+    /**
+     * Определяет целевую ППН для перехода из уведомления.
+     *
+     * Доступ к уведомлению проверяется по получателю.
+     * Дополнительно проверяется участие пользователя в соответствующей паре.
+     */
+    public NotificationTargetResponse getNotificationTarget(Long notificationId) {
+        User currentUser = getCurrentUser();
+
+        Notification notification = notificationRepository
+                .findByIdAndRecipient_Id(notificationId, currentUser.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Уведомление не найдено."));
+
+        String entityType = notification.getRelatedEntityType();
+        Long entityId = notification.getRelatedEntityId();
+
+        if (entityType == null || entityId == null) {
+            return emptyTarget(notification);
+        }
+
+        return switch (entityType) {
+            case "PROGRAM" -> mentorshipProgramRepository.findById(entityId)
+                    .map(program -> createProgramTarget(
+                            notification,
+                            program,
+                            null,
+                            currentUser.getId()
+                    ))
+                    .orElseGet(() -> emptyTarget(notification));
+
+            case "TASK" -> programTaskRepository.findById(entityId)
+                    .map(task -> createProgramTarget(
+                            notification,
+                            task.getProgram(),
+                            task.getId(),
+                            currentUser.getId()
+                    ))
+                    .orElseGet(() -> emptyTarget(notification));
+
+            case "DEFICIT" -> professionalDeficitRepository.findById(entityId)
+                    .map(deficit -> createProgramTarget(
+                            notification,
+                            deficit.getProgram(),
+                            null,
+                            currentUser.getId()
+                    ))
+                    .orElseGet(() -> emptyTarget(notification));
+
+            case "TASK_MATERIAL" -> programTaskMaterialRepository.findById(entityId)
+                    .map(material -> createProgramTarget(
+                            notification,
+                            material.getTask().getProgram(),
+                            material.getTask().getId(),
+                            currentUser.getId()
+                    ))
+                    .orElseGet(() -> emptyTarget(notification));
+
+            case "PROGRAM_EVENT" -> programEventRepository.findById(entityId)
+                    .map(programEvent -> createProgramTarget(
+                            notification,
+                            programEvent.getProgram(),
+                            null,
+                            currentUser.getId()
+                    ))
+                    .orElseGet(() -> emptyTarget(notification));
+
+            case "TASK_EVENT" -> programTaskEventRepository.findById(entityId)
+                    .map(taskEvent -> createProgramTarget(
+                            notification,
+                            taskEvent.getTask().getProgram(),
+                            taskEvent.getTask().getId(),
+                            currentUser.getId()
+                    ))
+                    .orElseGet(() -> emptyTarget(notification));
+
+            default -> emptyTarget(notification);
+        };
+    }
+
+    /**
+     * Формирует данные перехода к ППН.
+     *
+     * Проверяет, что текущий пользователь является наставником
+     * или наставляемым в соответствующей паре.
+     */
+    private NotificationTargetResponse createProgramTarget(Notification notification, MentorshipProgram program, Long taskId, Long currentUserId) {
+        if (program == null || program.getMentorship() == null) {
+            return emptyTarget(notification);
+        }
+
+        Long mentorId = program.getMentorship().getMentor().getId();
+        Long menteeId = program.getMentorship().getMentee().getId();
+
+        if (!Objects.equals(currentUserId, mentorId) && !Objects.equals(currentUserId, menteeId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой программе наставничества.");
+        }
+
+        return new NotificationTargetResponse(
+                notification.getId(),
+                notification.getRelatedEntityType(),
+                notification.getRelatedEntityId(),
+                taskId == null ? "PROGRAM" : "TASK",
+                program.getId(),
+                program.getMentorship().getId(),
+                taskId
+        );
+    }
+
+    /**
+     * Формирует ответ, если для уведомления нет доступной цели перехода.
+     */
+    private NotificationTargetResponse emptyTarget(Notification notification) {
+        return new NotificationTargetResponse(
+                notification.getId(),
+                notification.getRelatedEntityType(),
+                notification.getRelatedEntityId(),
+                "NONE",
+                null,
+                null,
+                null
+        );
     }
 
     /**

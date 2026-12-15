@@ -2,6 +2,7 @@ package org.donriro.nastavnik.notification.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.notification.dto.response.NotificationResponse;
+import org.donriro.nastavnik.notification.dto.response.NotificationTargetResponse;
 import org.donriro.nastavnik.notification.dto.response.NotificationUnreadCountResponse;
 import org.donriro.nastavnik.notification.service.NotificationService;
 import org.springframework.data.domain.Page;
@@ -51,5 +52,13 @@ public class NotificationController {
     public ResponseEntity<Void> markAllAsRead() {
         notificationService.markAllAsRead();
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Возвращает данные для перехода из уведомления к связанной ППН.
+     */
+    @GetMapping("/{id}/target")
+    public ResponseEntity<NotificationTargetResponse> getNotificationTarget(@PathVariable Long id) {
+        return ResponseEntity.ok(notificationService.getNotificationTarget(id));
     }
 }
