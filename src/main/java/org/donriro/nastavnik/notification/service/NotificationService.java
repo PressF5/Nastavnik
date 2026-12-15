@@ -147,6 +147,7 @@ public class NotificationService {
                             notification,
                             program,
                             null,
+                            "PROGRAM",
                             currentUser.getId()
                     ))
                     .orElseGet(() -> emptyTarget(notification));
@@ -156,6 +157,7 @@ public class NotificationService {
                             notification,
                             task.getProgram(),
                             task.getId(),
+                            "TASK",
                             currentUser.getId()
                     ))
                     .orElseGet(() -> emptyTarget(notification));
@@ -165,6 +167,7 @@ public class NotificationService {
                             notification,
                             deficit.getProgram(),
                             null,
+                            "DEFICIT",
                             currentUser.getId()
                     ))
                     .orElseGet(() -> emptyTarget(notification));
@@ -174,6 +177,7 @@ public class NotificationService {
                             notification,
                             material.getTask().getProgram(),
                             material.getTask().getId(),
+                            "TASK_MATERIAL",
                             currentUser.getId()
                     ))
                     .orElseGet(() -> emptyTarget(notification));
@@ -183,6 +187,7 @@ public class NotificationService {
                             notification,
                             programEvent.getProgram(),
                             null,
+                            "PROGRAM_EVENT",
                             currentUser.getId()
                     ))
                     .orElseGet(() -> emptyTarget(notification));
@@ -192,6 +197,7 @@ public class NotificationService {
                             notification,
                             taskEvent.getTask().getProgram(),
                             taskEvent.getTask().getId(),
+                            "TASK_EVENT",
                             currentUser.getId()
                     ))
                     .orElseGet(() -> emptyTarget(notification));
@@ -206,7 +212,13 @@ public class NotificationService {
      * Проверяет, что текущий пользователь является наставником
      * или наставляемым в соответствующей паре.
      */
-    private NotificationTargetResponse createProgramTarget(Notification notification, MentorshipProgram program, Long taskId, Long currentUserId) {
+    private NotificationTargetResponse createProgramTarget(
+            Notification notification,
+            MentorshipProgram program,
+            Long taskId,
+            String targetType,
+            Long currentUserId
+    ) {
         if (program == null || program.getMentorship() == null) {
             return emptyTarget(notification);
         }
@@ -222,7 +234,7 @@ public class NotificationService {
                 notification.getId(),
                 notification.getRelatedEntityType(),
                 notification.getRelatedEntityId(),
-                taskId == null ? "PROGRAM" : "TASK",
+                targetType,
                 program.getId(),
                 program.getMentorship().getId(),
                 taskId
