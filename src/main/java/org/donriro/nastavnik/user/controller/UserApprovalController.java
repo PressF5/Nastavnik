@@ -93,4 +93,11 @@ public class UserApprovalController {
     public ResponseEntity<List<AdminMentorshipProfileResponse>> getUserMentorships(@PathVariable Long id) {
         return ResponseEntity.ok(adminMentorshipProfileService.getUserMentorships(id));
     }
+
+    @PostMapping("/{id}/reset-password")
+    public ResponseEntity<Void> resetPassword(@AuthenticationPrincipal CustomUserDetails principal, @PathVariable Long id) {
+        userApprovalService.resetPassword(principal.getUser().getId(), id);
+
+        return ResponseEntity.noContent().build();
+    }
 }

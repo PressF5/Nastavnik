@@ -6,6 +6,7 @@ import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
 import org.donriro.nastavnik.mentorship.service.MentorParticipationService;
 import org.donriro.nastavnik.profile.value.dto.ProfileValueResponse;
 import org.donriro.nastavnik.profile.value.service.ProfileValueService;
+import org.donriro.nastavnik.security.service.RefreshTokenService;
 import org.donriro.nastavnik.user.dto.response.UserProfileResponse;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.entity.UserAuditLog;
@@ -19,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,6 +32,11 @@ import java.util.List;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class UserApprovalService {
+
+    private static final String TEMPORARY_PASSWORD = "Password123!";
+
+    private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenService refreshTokenService;
 
     private final UserRepository userRepository;
     private final UserAuditLogRepository userAuditLogRepository;
@@ -101,8 +108,59 @@ public class UserApprovalService {
         return changeBlockedStatus(actorId, targetId, false);
     }
 
-    public Page<User> getUsers(Long actorId, RoleCode role, AccountStatus status, Boolean blocked, String search, Pageable pageable) {
-        User actor = getUser(actorId);
+    public Page<User> getUsers(
+            Long actorId,
+            RoleCode role,
+            AccountStatus status,
+            Boolean blocked,
+            String search,
+            Pageable pageable
+    ) {
+        User actor = userRepository.findByIdWithOrganizationContext(actorId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Администратор не найден."
+                ));
+
+        if (actor.getAccountStatus() != AccountStatus.ACCEPTED || actor.isBlocked()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "У вас нет прав на просмотр списка пользователей."
+            );
+        }
+
+        RoleCode actorRole = actor.getRole().getCode();
+
+        // Проверяем наличие организационной области администратора.
+        switch (actorRole) {
+            case REGION_ADMIN -> {
+                if (actor.getRegion() == null) {
+                    throw new ResponseStatusException(
+                            HttpStatus.FORBIDDEN,
+                            "Для администратора не определён регион."
+                    );
+                }
+            }
+            case MSU_ADMIN -> {
+                if (actor.getMsu() == null) {
+                    throw new ResponseStatusException(
+                            HttpStatus.FORBIDDEN,
+                            "Для администратора не определено МСУ."
+                    );
+                }
+            }
+            case OO_ADMIN -> {
+                if (actor.getEducationalOrganization() == null) {
+                    throw new ResponseStatusException(
+                            HttpStatus.FORBIDDEN,
+                            "Для администратора не определена образовательная организация."
+                    );
+                }
+            }
+            default -> throw new AccessDeniedException(
+                    "Недостаточно прав для просмотра списка пользователей."
+            );
+        }
 
         Specification<User> specification = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -159,11 +217,44 @@ public class UserApprovalService {
                 predicates.add(cb.equal(root.get("blocked"), blocked));
             }
 
-            // Ограничиваем выборку административной областью.
-            switch (actor.getRole().getCode()) {
-                case REGION_ADMIN -> predicates.add(cb.equal(root.get("region").get("id"), actor.getRegion().getId()));
-                case MSU_ADMIN -> predicates.add(cb.equal(root.get("educationalOrganization").get("msu").get("id"), actor.getMsu().getId()));
-                case OO_ADMIN -> predicates.add(cb.equal(root.get("educationalOrganization").get("id"), actor.getEducationalOrganization().getId()));
+            // Ограничиваем список ролями и организационной областью администратора.
+            switch (actorRole) {
+                case REGION_ADMIN -> {
+                    predicates.add(cb.equal(
+                            root.get("region").get("id"),
+                            actor.getRegion().getId()
+                    ));
+
+                    predicates.add(root.get("role").get("code").in(
+                            RoleCode.MSU_ADMIN,
+                            RoleCode.OO_ADMIN,
+                            RoleCode.MENTOR,
+                            RoleCode.MENTEE
+                    ));
+                }
+
+                case MSU_ADMIN -> {
+                    predicates.add(cb.equal(
+                            root.get("msu").get("id"),
+                            actor.getMsu().getId()
+                    ));
+
+                    predicates.add(root.get("role").get("code").in(
+                            RoleCode.OO_ADMIN,
+                            RoleCode.MENTOR,
+                            RoleCode.MENTEE
+                    ));
+                }
+
+                case OO_ADMIN -> {
+                    predicates.add(cb.equal(
+                            root.get("educationalOrganization").get("id"),
+                            actor.getEducationalOrganization().getId()
+                    ));
+
+                    predicates.add(root.get("role").get("code").in(RoleCode.MENTOR, RoleCode.MENTEE));
+                }
+
                 default -> throw new AccessDeniedException("Недостаточно прав для просмотра списка пользователей.");
             }
 
@@ -171,6 +262,59 @@ public class UserApprovalService {
         };
 
         return userRepository.findAll(specification, pageable);
+    }
+
+    @Transactional
+    public void resetPassword(Long actorId, Long targetId) {
+        User actor = userRepository.findByIdWithOrganizationContext(actorId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Администратор не найден."
+                ));
+
+        User target = userRepository.findByIdWithOrganizationContext(targetId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Пользователь не найден."
+                ));
+
+        if (actor.getAccountStatus() != AccountStatus.ACCEPTED || actor.isBlocked()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "У вас нет прав на сброс пароля."
+            );
+        }
+
+        if (!hasPasswordResetScope(actor, target)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "У вас нет прав на сброс пароля этого пользователя."
+            );
+        }
+
+        AccountStatus oldAccountStatus = target.getAccountStatus();
+        boolean oldBlockedStatus = target.isBlocked();
+
+        target.setPasswordHash(passwordEncoder.encode(TEMPORARY_PASSWORD));
+        target.setMustChangePassword(true);
+
+        userRepository.save(target);
+
+        // Отзываем все ранее выданные refresh-токены.
+        refreshTokenService.revokeAllForUser(target.getId());
+
+        // Сохраняем факт административного сброса пароля.
+        UserAuditLog auditLog = new UserAuditLog();
+        auditLog.setUser(target);
+        auditLog.setActor(actor);
+        auditLog.setAction("PASSWORD_RESET");
+        auditLog.setOldAccountStatus(oldAccountStatus);
+        auditLog.setNewAccountStatus(oldAccountStatus);
+        auditLog.setOldIsBlocked(oldBlockedStatus);
+        auditLog.setNewIsBlocked(oldBlockedStatus);
+        auditLog.setSource(AuditSource.USER);
+
+        userAuditLogRepository.save(auditLog);
     }
 
     /**
@@ -195,6 +339,41 @@ public class UserApprovalService {
         List<ProfileValueResponse> profileValues = profileValueService.getAllForUser(target.getId());
 
         return UserProfileResponse.from(target, profileValues);
+    }
+
+    private boolean hasPasswordResetScope(User actor, User target) {
+        if (actor.getId().equals(target.getId())) {
+            return false;
+        }
+
+        if (actor.getRole() == null || target.getRole() == null) {
+            return false;
+        }
+
+        RoleCode actorRole = actor.getRole().getCode();
+        RoleCode targetRole = target.getRole().getCode();
+
+        return switch (actorRole) {
+            case REGION_ADMIN ->
+                    (targetRole == RoleCode.MSU_ADMIN
+                            || targetRole == RoleCode.OO_ADMIN
+                            || targetRole == RoleCode.MENTOR
+                            || targetRole == RoleCode.MENTEE)
+                            && sameRegion(actor, target);
+
+            case MSU_ADMIN ->
+                    (targetRole == RoleCode.OO_ADMIN
+                            || targetRole == RoleCode.MENTOR
+                            || targetRole == RoleCode.MENTEE)
+                            && sameMsu(actor, target);
+
+            case OO_ADMIN ->
+                    (targetRole == RoleCode.MENTOR
+                            || targetRole == RoleCode.MENTEE)
+                            && sameOrganization(actor, target);
+
+            default -> false;
+        };
     }
 
     /**
