@@ -234,9 +234,16 @@ public class UserApprovalService {
                 }
 
                 case MSU_ADMIN -> {
-                    predicates.add(cb.equal(
-                            root.get("msu").get("id"),
-                            actor.getMsu().getId()
+                    Long actorMsuId = actor.getMsu().getId();
+
+                    predicates.add(cb.or(
+                            cb.equal(root.get("msu").get("id"), actorMsuId),
+                            cb.equal(
+                                    root.get("educationalOrganization")
+                                            .get("msu")
+                                            .get("id"),
+                                    actorMsuId
+                            )
                     ));
 
                     predicates.add(root.get("role").get("code").in(
@@ -584,11 +591,26 @@ public class UserApprovalService {
     }
 
     private boolean sameMsu(User actor, User target) {
-        return actor.getMsu() != null
-                && target.getMsu() != null
-                && actor.getMsu()
-                    .getId()
-                    .equals(target.getMsu().getId());
+        if (actor.getMsu() == null) {
+            return false;
+        }
+
+        Long actorMsuId = actor.getMsu().getId();
+
+        Long targetMsuId = null;
+
+        if (target.getMsu() != null) {
+            targetMsuId = target.getMsu().getId();
+        } else if (
+                target.getEducationalOrganization() != null
+                        && target.getEducationalOrganization().getMsu() != null
+        ) {
+            targetMsuId = target.getEducationalOrganization()
+                    .getMsu()
+                    .getId();
+        }
+
+        return actorMsuId.equals(targetMsuId);
     }
 
     private boolean sameOrganization(User actor, User target) {
