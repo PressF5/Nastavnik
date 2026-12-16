@@ -1,5 +1,6 @@
 package org.donriro.nastavnik.user.service;
 
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
@@ -236,14 +237,23 @@ public class UserApprovalService {
                 case MSU_ADMIN -> {
                     Long actorMsuId = actor.getMsu().getId();
 
+                    // Оба соединения должны быть LEFT JOIN:
+                    // пользователь может быть связан с МСУ напрямую или через ОО.
+                    var userMsu = root.join("msu", JoinType.LEFT);
+
+                    var educationalOrganization = root.join(
+                            "educationalOrganization",
+                            JoinType.LEFT
+                    );
+
+                    var organizationMsu = educationalOrganization.join(
+                            "msu",
+                            JoinType.LEFT
+                    );
+
                     predicates.add(cb.or(
-                            cb.equal(root.get("msu").get("id"), actorMsuId),
-                            cb.equal(
-                                    root.get("educationalOrganization")
-                                            .get("msu")
-                                            .get("id"),
-                                    actorMsuId
-                            )
+                            cb.equal(userMsu.get("id"), actorMsuId),
+                            cb.equal(organizationMsu.get("id"), actorMsuId)
                     ));
 
                     predicates.add(root.get("role").get("code").in(
@@ -597,20 +607,16 @@ public class UserApprovalService {
 
         Long actorMsuId = actor.getMsu().getId();
 
-        Long targetMsuId = null;
+        boolean sameDirectMsu = target.getMsu() != null
+                && actorMsuId.equals(target.getMsu().getId());
 
-        if (target.getMsu() != null) {
-            targetMsuId = target.getMsu().getId();
-        } else if (
-                target.getEducationalOrganization() != null
-                        && target.getEducationalOrganization().getMsu() != null
-        ) {
-            targetMsuId = target.getEducationalOrganization()
-                    .getMsu()
-                    .getId();
-        }
+        boolean sameOrganizationMsu = target.getEducationalOrganization() != null
+                && target.getEducationalOrganization().getMsu() != null
+                && actorMsuId.equals(
+                target.getEducationalOrganization().getMsu().getId()
+        );
 
-        return actorMsuId.equals(targetMsuId);
+        return sameDirectMsu || sameOrganizationMsu;
     }
 
     private boolean sameOrganization(User actor, User target) {
