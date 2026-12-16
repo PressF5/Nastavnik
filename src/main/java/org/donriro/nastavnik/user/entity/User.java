@@ -63,4 +63,7 @@ public class User extends BaseEntity {
 
     @Column(name = "is_blocked", nullable = false)
     private boolean blocked;
+
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword;
 }

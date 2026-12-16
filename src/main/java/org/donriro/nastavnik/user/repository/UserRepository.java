@@ -151,4 +151,6 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     @Query("select u from User u where u.id = :id")
     Optional<User> findByIdWithOrganizationContext(@Param("id") Long id);
 
+    boolean existsByEmailAndIdNot(String email, Long id);
+
 }

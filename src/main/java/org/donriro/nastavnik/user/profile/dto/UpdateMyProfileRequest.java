@@ -1,5 +1,6 @@
 package org.donriro.nastavnik.user.profile.dto;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
@@ -22,6 +23,11 @@ public record UpdateMyProfileRequest(
 
         @NotNull
         @Past
-        LocalDate birthDate
+        LocalDate birthDate,
+
+        @NotBlank
+        @Email
+        @Size(max = 250)
+        String email
 ) {
 }

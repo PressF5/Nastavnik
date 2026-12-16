@@ -35,8 +35,30 @@ public class MyProfileController {
     }
 
     @PutMapping
-    public ResponseEntity<MyProfileResponse> updateMyProfile(@AuthenticationPrincipal CustomUserDetails principal, @Valid @RequestBody UpdateMyProfileRequest request) {
-        return ResponseEntity.ok(myProfileService.updateMyProfile(principal, request));
+    public ResponseEntity<MyProfileResponse> updateMyProfile(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @Valid @RequestBody UpdateMyProfileRequest request) {
+        MyProfileResponse updatedProfile = myProfileService.updateMyProfile(principal, request);
+
+        boolean emailChanged = !principal.getUsername().equalsIgnoreCase(updatedProfile.email());
+
+        if (!emailChanged) {
+            return ResponseEntity.ok(updatedProfile);
+        }
+
+        // После смены email пользователь должен авторизоваться заново.
+        ResponseCookie clearCookie = ResponseCookie
+                .from(REFRESH_TOKEN_COOKIE, "")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .path("/api/auth")
+                .maxAge(0)
+                .sameSite(cookieSameSite)
+                .build();
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, clearCookie.toString())
+                .body(updatedProfile);
     }
 
     @PutMapping("/password")

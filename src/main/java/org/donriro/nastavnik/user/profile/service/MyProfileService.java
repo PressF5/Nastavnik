@@ -33,6 +33,16 @@ public class MyProfileService {
     public MyProfileResponse updateMyProfile(CustomUserDetails principal, UpdateMyProfileRequest request) {
         User user = getUser(principal);
 
+        String normalizedEmail = request.email()
+                .trim()
+                .toLowerCase(java.util.Locale.ROOT);
+
+        boolean emailChanged = !user.getEmail().equalsIgnoreCase(normalizedEmail);
+
+        if (emailChanged && userRepository.existsByEmailAndIdNot(normalizedEmail, user.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Пользователь с таким email уже зарегистрирован.");
+        }
+
         user.setFirstName(request.firstName().trim());
         user.setLastName(request.lastName().trim());
 
@@ -41,6 +51,12 @@ public class MyProfileService {
         user.setMiddleName(middleName == null || middleName.isBlank() ? null : middleName.trim());
 
         user.setBirthDate(request.birthDate());
+        user.setEmail(normalizedEmail);
+
+        if (emailChanged) {
+            // При изменении email отзываем все refresh-токены.
+            refreshTokenService.revokeAllForUser(user.getId());
+        }
 
         return MyProfileResponse.from(user);
     }

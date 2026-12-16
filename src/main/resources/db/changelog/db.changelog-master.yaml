@@ -146,3 +146,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/048-create-program-task-comment.sql
+
+  - include:
+      file: db/changelog/049-add-must-change-password.sql
