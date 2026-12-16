@@ -3,6 +3,7 @@ package org.donriro.nastavnik.user.profile.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
+import org.donriro.nastavnik.user.profile.dto.ChangeInitialPasswordRequest;
 import org.donriro.nastavnik.user.profile.dto.ChangeMyPasswordRequest;
 import org.donriro.nastavnik.user.profile.dto.MyProfileResponse;
 import org.donriro.nastavnik.user.profile.dto.UpdateMyProfileRequest;
@@ -66,6 +67,26 @@ public class MyProfileController {
         myProfileService.changePassword(principal, request);
 
         // Удаляем cookie, поскольку соответствующий refresh-токен отозван.
+        ResponseCookie clearCookie = ResponseCookie
+                .from(REFRESH_TOKEN_COOKIE, "")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .path("/api/auth")
+                .maxAge(0)
+                .sameSite(cookieSameSite)
+                .build();
+
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, clearCookie.toString())
+                .build();
+    }
+
+    @PutMapping("/password/initial")
+    public ResponseEntity<Void> changeInitialPassword(@AuthenticationPrincipal CustomUserDetails principal,
+            @Valid @RequestBody ChangeInitialPasswordRequest request) {
+
+        myProfileService.changeInitialPassword(principal, request);
+
         ResponseCookie clearCookie = ResponseCookie
                 .from(REFRESH_TOKEN_COOKIE, "")
                 .httpOnly(true)

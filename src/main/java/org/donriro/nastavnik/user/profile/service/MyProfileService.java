@@ -6,6 +6,7 @@ import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.security.service.RefreshTokenService;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.exception.InvalidCredentialsException;
+import org.donriro.nastavnik.user.profile.dto.ChangeInitialPasswordRequest;
 import org.donriro.nastavnik.user.profile.dto.ChangeMyPasswordRequest;
 import org.donriro.nastavnik.user.profile.dto.MyProfileResponse;
 import org.donriro.nastavnik.user.profile.dto.UpdateMyProfileRequest;
@@ -60,6 +61,31 @@ public class MyProfileService {
 
         return MyProfileResponse.from(user);
     }
+
+
+    @Transactional
+    public void changeInitialPassword(CustomUserDetails principal, ChangeInitialPasswordRequest request) {
+        User user = getUser(principal);
+
+        if (!user.isMustChangePassword()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Для этой учётной записи обязательная смена пароля не установлена.");
+        }
+
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Новый пароль и подтверждение не совпадают.");
+        }
+
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Новый пароль должен отличаться от временного.");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setMustChangePassword(false);
+
+        // Отзываем временные и ранее выданные refresh-токены.
+        refreshTokenService.revokeAllForUser(user.getId());
+    }
+
 
     @Transactional
     public void changePassword(CustomUserDetails principal, ChangeMyPasswordRequest request) {

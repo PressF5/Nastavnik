@@ -45,10 +45,27 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
             SecurityContextHolder.getContext().setAuthentication(authentication);
+
+
+            if (userDetails.getUser().isMustChangePassword() && !isAllowedDuringPasswordChange(request)) {
+                SecurityContextHolder.clearContext();
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Требуется сменить временный пароль.");
+                return;
+            }
+
         } catch (JwtException exception) {
             SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isAllowedDuringPasswordChange(HttpServletRequest request) {
+        String path = request.getServletPath();
+
+        return "/api/users/me/password/initial".equals(path)
+                || "/api/auth/logout".equals(path)
+                || "/api/auth/refresh".equals(path)
+                || "/api/auth/csrf".equals(path);
     }
 }
