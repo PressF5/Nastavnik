@@ -12,13 +12,11 @@ public record LoginResponse(
         String lastName,
         String middleName,
         RoleCode role,
-        AccountStatus accountStatus
+        AccountStatus accountStatus,
+        boolean mustChangePassword
 ) {
 
-    public static LoginResponse from(
-            User user,
-            String accessToken
-    ) {
+    public static LoginResponse from(User user, String accessToken) {
         return new LoginResponse(
                 accessToken,
                 user.getId(),
@@ -27,7 +25,8 @@ public record LoginResponse(
                 user.getLastName(),
                 user.getMiddleName(),
                 user.getRole().getCode(),
-                user.getAccountStatus()
+                user.getAccountStatus(),
+                user.isMustChangePassword()
         );
     }
 }
