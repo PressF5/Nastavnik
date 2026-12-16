@@ -8,6 +8,7 @@ import org.donriro.nastavnik.mentorship.service.MentorParticipationService;
 import org.donriro.nastavnik.profile.value.dto.ProfileValueResponse;
 import org.donriro.nastavnik.profile.value.service.ProfileValueService;
 import org.donriro.nastavnik.security.service.RefreshTokenService;
+import org.donriro.nastavnik.user.dto.response.AdminUserAuditLogResponse;
 import org.donriro.nastavnik.user.dto.response.UserProfileResponse;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.entity.UserAuditLog;
@@ -309,6 +310,13 @@ public class UserApprovalService {
             );
         }
 
+        if (target.getAccountStatus() != AccountStatus.ACCEPTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Сбрасывать пароль можно только подтверждённым пользователям."
+            );
+        }
+
         AccountStatus oldAccountStatus = target.getAccountStatus();
         boolean oldBlockedStatus = target.isBlocked();
 
@@ -356,6 +364,46 @@ public class UserApprovalService {
         List<ProfileValueResponse> profileValues = profileValueService.getAllForUser(target.getId());
 
         return UserProfileResponse.from(target, profileValues);
+    }
+
+    /**
+     * Возвращает историю административных действий с пользователем.
+     */
+    public List<AdminUserAuditLogResponse> getUserAuditHistory(
+            Long actorId,
+            Long targetId
+    ) {
+        User actor = userRepository.findByIdWithOrganizationContext(actorId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Администратор не найден."
+                ));
+
+        User target = userRepository.findByIdWithOrganizationContext(targetId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Пользователь не найден."
+                ));
+
+        if (actor.getAccountStatus() != AccountStatus.ACCEPTED || actor.isBlocked()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "У вас нет прав на просмотр истории действий."
+            );
+        }
+
+        if (!hasProfileViewScope(actor, target)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "У вас нет доступа к истории действий этого пользователя."
+            );
+        }
+
+        return userAuditLogRepository
+                .findAllByUser_IdOrderByCreatedAtDescIdDesc(targetId)
+                .stream()
+                .map(AdminUserAuditLogResponse::from)
+                .toList();
     }
 
     private boolean hasPasswordResetScope(User actor, User target) {

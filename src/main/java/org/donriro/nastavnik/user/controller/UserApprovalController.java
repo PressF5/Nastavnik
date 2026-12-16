@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.mentorship.dto.AdminMentorshipProfileResponse;
 import org.donriro.nastavnik.mentorship.service.AdminMentorshipProfileService;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
+import org.donriro.nastavnik.user.dto.response.AdminUserAuditLogResponse;
 import org.donriro.nastavnik.user.dto.response.RegistrationResponse;
 import org.donriro.nastavnik.user.dto.response.UserProfileResponse;
 import org.donriro.nastavnik.user.entity.User;
@@ -99,5 +100,11 @@ public class UserApprovalController {
         userApprovalService.resetPassword(principal.getUser().getId(), id);
 
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/audit-history")
+    public ResponseEntity<List<AdminUserAuditLogResponse>> getUserAuditHistory(@AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(userApprovalService.getUserAuditHistory(principal.getUser().getId(), id));
     }
 }

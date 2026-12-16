@@ -33,24 +33,47 @@ public class AdminMentorshipProfileService {
     public List<AdminMentorshipProfileResponse> getUserMentorships(Long targetUserId) {
         User actor = getCurrentUser();
 
-        User target = userRepository.findByIdWithOrganizationContext(targetUserId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден."));
-
         requireActiveAdmin(actor);
 
-        if (target.getRole() == null || (target.getRole().getCode() != RoleCode.MENTOR && target.getRole().getCode() != RoleCode.MENTEE)) {
+        User target = userRepository.findByIdWithOrganizationContext(targetUserId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Пользователь не найден."
+                ));
+
+        if (!hasProfileViewScope(actor, target)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "У вас нет доступа к связям наставничества этого пользователя."
+            );
+        }
+
+        if (target.getRole() == null
+                || (target.getRole().getCode() != RoleCode.MENTOR
+                && target.getRole().getCode() != RoleCode.MENTEE)) {
             return List.of();
         }
 
-        if (!hasProfileViewScope(actor, target)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к связям наставничества этого пользователя.");
-        }
-
         List<Mentorship> mentorships = switch (actor.getRole().getCode()) {
-            case REGION_ADMIN -> mentorshipRepository.findAllForRegionAdminProfile(target.getId(), actor.getRegion().getId());
-            case MSU_ADMIN -> mentorshipRepository.findAllForMsuAdminProfile(target.getId(), actor.getMsu().getId());
-            case OO_ADMIN -> mentorshipRepository.findAllForOrganizationAdminProfile(target.getId(), actor.getEducationalOrganization().getId());
-            default -> throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для просмотра связей наставничества.");
+            case REGION_ADMIN ->
+                    mentorshipRepository.findAllForRegionAdminProfile(
+                            target.getId(),
+                            actor.getRegion().getId()
+                    );
+            case MSU_ADMIN ->
+                    mentorshipRepository.findAllForMsuAdminProfile(
+                            target.getId(),
+                            actor.getMsu().getId()
+                    );
+            case OO_ADMIN ->
+                    mentorshipRepository.findAllForOrganizationAdminProfile(
+                            target.getId(),
+                            actor.getEducationalOrganization().getId()
+                    );
+            default -> throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Недостаточно прав для просмотра связей наставничества."
+            );
         };
 
         boolean targetIsMentor = target.getRole().getCode() == RoleCode.MENTOR;
