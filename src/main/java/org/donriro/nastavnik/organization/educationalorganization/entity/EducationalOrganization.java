@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.donriro.nastavnik.config.common.persistence.NamedCodedEntity;
+import org.donriro.nastavnik.config.common.persistence.NamedEntity;
 import org.donriro.nastavnik.organization.msu.entity.Msu;
 
 @Entity
@@ -12,7 +12,7 @@ import org.donriro.nastavnik.organization.msu.entity.Msu;
 @Getter
 @Setter
 @NoArgsConstructor
-public class EducationalOrganization extends NamedCodedEntity {
+public class EducationalOrganization extends NamedEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
