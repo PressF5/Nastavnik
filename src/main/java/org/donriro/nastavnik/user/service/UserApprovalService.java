@@ -454,30 +454,24 @@ public class UserApprovalService {
                 ? target.getMsu().getId()
                 : null;
 
+        RoleCode targetRole = target.getRole().getCode();
+
         return switch (actor.getRole().getCode()) {
             case REGION_ADMIN ->
-                    actor.getRegion() != null
+                    (targetRole == RoleCode.MSU_ADMIN || targetRole == RoleCode.OO_ADMIN)
+                            && actor.getRegion() != null
                             && target.getRegion() != null
-                            && actor.getRegion().getId().equals(
-                            target.getRegion().getId());
+                            && actor.getRegion().getId().equals(target.getRegion().getId());
             case MSU_ADMIN ->
-                    actor.getMsu() != null
+                    (targetRole == RoleCode.OO_ADMIN || targetRole == RoleCode.MENTOR)
+                            && actor.getMsu() != null
                             && actor.getMsu().getId().equals(targetMsuId);
-            case OO_ADMIN -> {
-                if (actor.getEducationalOrganization() == null) {
-                    yield false;
-                }
-
-                Long organizationId = actor.getEducationalOrganization().getId();
-
-                boolean sameOrganization = target.getEducationalOrganization() != null
-                        && organizationId.equals(target.getEducationalOrganization().getId());
-
-                boolean mentorOfOwnMentee = target.getRole().getCode() == RoleCode.MENTOR && mentorshipRepository
-                        .existsByMentor_IdAndMentee_EducationalOrganization_Id(target.getId(), organizationId);
-
-                yield sameOrganization || mentorOfOwnMentee;
-            }
+            case OO_ADMIN ->
+                    targetRole == RoleCode.MENTEE
+                            && actor.getEducationalOrganization() != null
+                            && target.getEducationalOrganization() != null
+                            && actor.getEducationalOrganization().getId().equals(
+                            target.getEducationalOrganization().getId());
             default -> false;
         };
     }
