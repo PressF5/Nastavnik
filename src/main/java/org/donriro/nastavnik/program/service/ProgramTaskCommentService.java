@@ -38,7 +38,7 @@ public class ProgramTaskCommentService {
      * Возвращает комментарии задачи.
      *
      * История доступна обоим участникам пары,
-     * в том числе после завершения задачи и ППН.
+     * в том числе после завершения задачи и ИПН.
      */
     public List<ProgramTaskCommentResponse> getAll(Long programId, Long taskId) {
         User currentUser = getCurrentUser();
@@ -46,12 +46,12 @@ public class ProgramTaskCommentService {
         requireActiveAccount(currentUser);
 
         MentorshipProgram program = programRepository.findById(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         requireParticipant(program, currentUser);
 
         ProgramTask task = taskRepository.findByIdAndProgram_Id(taskId, programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ИПН."));
 
         return commentRepository
                 .findAllByTask_IdOrderByCreatedAtAsc(task.getId())
@@ -64,7 +64,7 @@ public class ProgramTaskCommentService {
      * Добавляет комментарий к задаче.
      *
      * Комментировать можно даже завершённую задачу,
-     * но нельзя комментировать задачи завершённой ППН.
+     * но нельзя комментировать задачи завершённой ИПН.
      */
     @Transactional
     public ProgramTaskCommentResponse create(Long programId, Long taskId, CreateProgramTaskCommentRequest request) {
@@ -72,19 +72,19 @@ public class ProgramTaskCommentService {
 
         requireActiveAccount(author);
 
-        // Блокируем ППН, чтобы синхронизировать добавление комментария
+        // Блокируем ИПН, чтобы синхронизировать добавление комментария
         // с операцией завершения программы.
         MentorshipProgram program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         requireParticipant(program, author);
 
         if (program.getStatus() == ProgramStatus.COMPLETED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя добавлять комментарии в завершённую ППН.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя добавлять комментарии в завершённую ИПН.");
         }
 
         ProgramTask task = taskRepository.findByIdAndProgramIdForUpdate(programId, taskId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ИПН."));
 
         ProgramTaskComment comment = new ProgramTaskComment();
         comment.setTask(task);
@@ -126,7 +126,7 @@ public class ProgramTaskCommentService {
                 .equals(user.getId());
 
         if (!isMentor && !isMentee) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к комментариям этой ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к комментариям этой ИПН.");
         }
     }
 
