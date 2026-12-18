@@ -21,7 +21,7 @@ public class ProgramDocumentController {
     private final ProgramDocumentGenerationService documentService;
 
     /**
-     * Возвращает историю генерации PDF по ППН.
+     * Возвращает историю генерации PDF по ИПН.
      */
     @GetMapping("/history")
     @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
@@ -30,7 +30,7 @@ public class ProgramDocumentController {
     }
 
     /**
-     * Формирует и возвращает PDF завершённой ППН.
+     * Формирует и возвращает PDF завершённой ИПН.
      */
     @GetMapping("/pdf")
     @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
