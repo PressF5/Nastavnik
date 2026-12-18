@@ -52,7 +52,7 @@ public class ProgramTaskService {
     private final ProgramEventDetailsMapper eventDetailsMapper;
 
     /**
-     * Создаёт задачу в конкретном этапе ППН.
+     * Создаёт задачу в конкретном этапе ИПН.
      * Создавать задачи может только наставник после согласования программы.
      */
     @Transactional
@@ -63,14 +63,14 @@ public class ProgramTaskService {
         requireActiveAccount(mentor);
 
         MentorshipProgram program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         if (!program.getMentorship().getMentor().getId().equals(mentor.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Вы не являетесь наставником этой пары.");
         }
 
         if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Создавать задачи можно только в согласованной ППН, находящейся в реализации.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Создавать задачи можно только в согласованной ИПН, находящейся в реализации.");
         }
 
         // Новые задачи разрешено создавать только в течение учебного года пары.
@@ -79,7 +79,7 @@ public class ProgramTaskService {
         ProgramStage stage = program.getStages().stream()
                 .filter(item -> item.getId().equals(stageId))
                 .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Этап не найден в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Этап не найден в указанной ИПН."));
 
         validateTaskDates(request.startDate(), request.dueDate(), program, stage);
 
@@ -111,7 +111,7 @@ public class ProgramTaskService {
 
         ProgramTask savedTask = taskRepository.save(task);
 
-        // Сохраняем создание задачи в общей истории ППН.
+        // Сохраняем создание задачи в общей истории ИПН.
         saveCreationHistory(savedTask, mentor);
 
         // Уведомляем наставляемого о назначенной задаче.
@@ -143,12 +143,12 @@ public class ProgramTaskService {
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
-        // Блокируем ППН перед блокировкой задачи.
+        // Блокируем ИПН перед блокировкой задачи.
         MentorshipProgram program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ППН, находящейся в реализации.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ИПН, находящейся в реализации.");
         }
 
         ProgramTask task = findTaskForUpdate(programId, taskId);
@@ -167,7 +167,7 @@ public class ProgramTaskService {
                 .stream()
                 .filter(item -> item.getId().equals(request.stageId()))
                 .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Этап не найден в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Этап не найден в указанной ИПН."));
 
         validateTaskDates(request.startDate(), request.dueDate(), program, stage);
 
@@ -207,7 +207,7 @@ public class ProgramTaskService {
                 program.getMentorship().getMentee(),
                 mentor,
                 NotificationType.TASK_UPDATED,
-                "Изменена задача ППН",
+                "Изменена задача ИПН",
                 "Наставник изменил параметры задачи: " + task.getTitle(),
                 "TASK",
                 task.getId()
@@ -217,7 +217,7 @@ public class ProgramTaskService {
     }
 
     /**
-     * Возвращает все задачи ППН.
+     * Возвращает все задачи ИПН.
      */
     public List<ProgramTaskResponse> getAll(Long programId) {
         User currentUser = getCurrentUser();
@@ -234,7 +234,7 @@ public class ProgramTaskService {
     }
 
     /**
-     * Возвращает задачи конкретного этапа ППН.
+     * Возвращает задачи конкретного этапа ИПН.
      */
     public List<ProgramTaskResponse> getByStage(Long programId, Long stageId) {
         User currentUser = getCurrentUser();
@@ -250,7 +250,7 @@ public class ProgramTaskService {
                 .anyMatch(stage -> stage.getId().equals(stageId));
 
         if (!stageExists) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Этап не найден в указанной ППН.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Этап не найден в указанной ИПН.");
         }
 
         List<ProgramTask> tasks = taskRepository.findAllByProgram_IdAndStage_IdOrderByDueDateAscCreatedAtAsc(programId, stageId);
@@ -265,12 +265,12 @@ public class ProgramTaskService {
         requireRole(mentee, RoleCode.MENTEE);
         requireActiveAccount(mentee);
 
-        // Блокируем ППН перед блокировкой задачи.
+        // Блокируем ИПН перед блокировкой задачи.
         MentorshipProgram program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ППН, находящейся в реализации.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ИПН, находящейся в реализации.");
         }
 
         ProgramTask task = findTaskForUpdate(programId, taskId);
@@ -303,12 +303,12 @@ public class ProgramTaskService {
         requireRole(mentee, RoleCode.MENTEE);
         requireActiveAccount(mentee);
 
-        // Блокируем ППН перед блокировкой задачи.
+        // Блокируем ИПН перед блокировкой задачи.
         MentorshipProgram program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ППН, находящейся в реализации.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ИПН, находящейся в реализации.");
         }
 
         ProgramTask task = findTaskForUpdate(programId, taskId);
@@ -348,12 +348,12 @@ public class ProgramTaskService {
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
-        // Блокируем ППН перед блокировкой задачи.
+        // Блокируем ИПН перед блокировкой задачи.
         MentorshipProgram program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ППН, находящейся в реализации.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять задачи можно только в ИПН, находящейся в реализации.");
         }
 
         ProgramTask task = findTaskForUpdate(programId, taskId);
@@ -423,7 +423,7 @@ public class ProgramTaskService {
     }
 
     /**
-     * Проверяет, что все указанные дефициты принадлежат этой ППН
+     * Проверяет, что все указанные дефициты принадлежат этой ИПН
      * и уже согласованы наставником.
      */
     private List<ProfessionalDeficit> resolveApprovedDeficits(Long programId, List<Long> deficitIds) {
@@ -443,7 +443,7 @@ public class ProgramTaskService {
                 deficitRepository.findAllByIdInAndProgram_IdAndStatus(uniqueIds, programId, ProfessionalDeficitStatus.APPROVED);
 
         if (deficits.size() != uniqueIds.size()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Один или несколько дефицитов не найдены в этой ППН либо ещё не согласованы.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Один или несколько дефицитов не найдены в этой ИПН либо ещё не согласованы.");
         }
 
         return deficits;
@@ -451,7 +451,7 @@ public class ProgramTaskService {
 
     private ProgramTask findTaskForUpdate(Long programId, Long taskId) {
         return taskRepository.findByIdAndProgramIdForUpdate(programId, taskId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ИПН."));
     }
 
     private void requireProgramStatus(ProgramTask task) {
@@ -482,7 +482,7 @@ public class ProgramTaskService {
     }
 
     /**
-     * Формирует снимок редактируемых параметров задачи для истории ППН.
+     * Формирует снимок редактируемых параметров задачи для истории ИПН.
      */
     private Map<String, Object> createTaskSnapshot(ProgramTask task) {
         Map<String, Object> values = new LinkedHashMap<>();
@@ -540,7 +540,7 @@ public class ProgramTaskService {
     }
 
     /**
-     * Проверяет сроки задачи относительно ППН и выбранного этапа.
+     * Проверяет сроки задачи относительно ИПН и выбранного этапа.
      */
     private void validateTaskDates(LocalDate startDate, LocalDate dueDate, MentorshipProgram program, ProgramStage stage) {
         if (startDate != null && dueDate.isBefore(startDate)) {
@@ -548,11 +548,11 @@ public class ProgramTaskService {
         }
 
         if (dueDate.isBefore(program.getStartDate()) || dueDate.isAfter(program.getEndDate())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Срок выполнения задачи должен находиться внутри периода ППН.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Срок выполнения задачи должен находиться внутри периода ИПН.");
         }
 
         if (startDate != null && (startDate.isBefore(program.getStartDate()) || startDate.isAfter(program.getEndDate()))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Дата начала задачи должна находиться внутри периода ППН.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Дата начала задачи должна находиться внутри периода ИПН.");
         }
 
         if (stage.getStartDate() != null) {
@@ -569,7 +569,7 @@ public class ProgramTaskService {
     }
 
     /**
-     * Записывает создание задачи в общую историю изменений ППН.
+     * Записывает создание задачи в общую историю изменений ИПН.
      */
     private void saveCreationHistory(ProgramTask task, User mentor) {
         Map<String, Object> values = new LinkedHashMap<>();
@@ -606,7 +606,7 @@ public class ProgramTaskService {
 
     private MentorshipProgram findProgram(Long programId) {
         return programRepository.findById(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
     }
 
     private void requireProgramParticipant(MentorshipProgram program, User currentUser) {
@@ -615,7 +615,7 @@ public class ProgramTaskService {
         boolean isMentee = program.getMentorship().getMentee().getId().equals(currentUser.getId());
 
         if (!isMentor && !isMentee) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ИПН.");
         }
     }
 
