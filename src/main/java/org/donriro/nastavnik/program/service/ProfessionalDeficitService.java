@@ -43,7 +43,7 @@ public class ProfessionalDeficitService {
     private final NotificationService notificationService;
 
     /**
-     * Возвращает профессиональные дефициты ППН.
+     * Возвращает профессиональные дефициты ИПН.
      */
     public List<ProfessionalDeficitResponse> getAll(Long programId) {
         User actor = getCurrentUser();
@@ -266,21 +266,21 @@ public class ProfessionalDeficitService {
 
     private MentorshipProgram findProgram(Long programId) {
         return programRepository.findById(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
     }
 
     private MentorshipProgram findProgramForUpdate(Long programId) {
         return programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
     }
 
     private ProfessionalDeficit findDeficit(Long programId, Long deficitId) {
         return deficitRepository.findByIdAndProgram_Id(deficitId, programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Профессиональный дефицит не найден в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Профессиональный дефицит не найден в указанной ИПН."));
     }
 
     /**
-     * Разрешаем изменение дефицитов при составлении ППН,
+     * Разрешаем изменение дефицитов при составлении ИПН,
      * после возврата на доработку и во время реализации.
      */
     private void requireEditableProgram(MentorshipProgram program) {
@@ -289,7 +289,7 @@ public class ProfessionalDeficitService {
         if (status != ProgramStatus.DRAFT
                 && status != ProgramStatus.REVISION_REQUIRED
                 && status != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять профессиональные дефициты в текущем статусе ППН нельзя.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять профессиональные дефициты в текущем статусе ИПН нельзя.");
         }
     }
 
@@ -301,7 +301,7 @@ public class ProfessionalDeficitService {
         boolean isMentee = program.getMentorship().getMentee().getId().equals(actorId);
 
         if (!isMentor && !isMentee) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ИПН.");
         }
     }
 
