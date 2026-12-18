@@ -23,7 +23,7 @@ public class MentorshipProgramController {
     private final MentorshipProgramService programService;
 
     /**
-     * Создаёт ППН для действующей пары наставничества.
+     * Создаёт ИПН для действующей пары наставничества.
      */
     @PostMapping("/api/mentor/mentorship-assignments/{mentorshipId}/program")
     @PreAuthorize("hasRole('MENTOR')")
@@ -34,7 +34,7 @@ public class MentorshipProgramController {
     }
 
     /**
-     * Возвращает ППН для наставника или наставляемого,
+     * Возвращает ИПН для наставника или наставляемого,
      * состоящего в указанной паре.
      */
     @GetMapping("/api/mentorship-assignments/{mentorshipId}/program")
@@ -44,7 +44,7 @@ public class MentorshipProgramController {
     }
 
     /**
-     * Обновляет ППН и её этапы.
+     * Обновляет ИПН и её этапы.
      */
     @PutMapping("/api/mentorship-programs/{programId}")
     @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
@@ -53,7 +53,7 @@ public class MentorshipProgramController {
     }
 
     /**
-     * Возвращает историю изменений ППН.
+     * Возвращает историю изменений ИПН.
      */
     @GetMapping("/api/mentorship-programs/{programId}/history")
     @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
@@ -71,7 +71,7 @@ public class MentorshipProgramController {
     }
 
     /**
-     * Возвращает историю согласований ППН.
+     * Возвращает историю согласований ИПН.
      */
     @GetMapping("/api/mentorship-programs/{programId}/approvals")
     @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
