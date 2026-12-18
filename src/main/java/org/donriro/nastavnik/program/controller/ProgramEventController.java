@@ -23,7 +23,7 @@ public class ProgramEventController {
     private final ProgramEventService programEventService;
 
     /**
-     * Возвращает мероприятия, доступные для добавления в ППН.
+     * Возвращает мероприятия, доступные для добавления в ИПН.
      */
     @GetMapping("/events/available")
     public ResponseEntity<List<ProgramEventResponse.EventDetailsResponse>> getAvailable(@PathVariable Long programId) {
@@ -31,7 +31,7 @@ public class ProgramEventController {
     }
 
     /**
-     * Возвращает мероприятия, уже добавленные в ППН.
+     * Возвращает мероприятия, уже добавленные в ИПН.
      */
     @GetMapping("/events")
     public ResponseEntity<List<ProgramEventResponse>> getAll(@PathVariable Long programId) {
@@ -39,7 +39,7 @@ public class ProgramEventController {
     }
 
     /**
-     * Добавляет мероприятие в ППН.
+     * Добавляет мероприятие в ИПН.
      */
     @PostMapping("/events")
     @PreAuthorize("hasRole('MENTOR')")
@@ -59,7 +59,7 @@ public class ProgramEventController {
     }
 
     /**
-     * Удаляет мероприятие из ППН.
+     * Удаляет мероприятие из ИПН.
      */
     @DeleteMapping("/events/{programEventId}")
     @PreAuthorize("hasRole('MENTOR')")
@@ -69,7 +69,7 @@ public class ProgramEventController {
     }
 
     /**
-     * Привязывает мероприятие из ППН к задаче.
+     * Привязывает мероприятие из ИПН к задаче.
      */
     @PostMapping("/tasks/{taskId}/events/{programEventId}")
     @PreAuthorize("hasRole('MENTOR')")
