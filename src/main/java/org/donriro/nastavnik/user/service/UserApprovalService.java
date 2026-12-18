@@ -132,6 +132,17 @@ public class UserApprovalService {
         }
 
         RoleCode actorRole = actor.getRole().getCode();
+        boolean firstRegionAdmin = actorRole == RoleCode.REGION_ADMIN
+                && isFirstRegionAdmin(actor);
+
+        // Только первый региональный администратор видит ожидающие заявки коллег.
+        // Остальные администраторы могут видеть уже обработанные аккаунты REGION_ADMIN.
+        if (actorRole == RoleCode.REGION_ADMIN
+                && role == RoleCode.REGION_ADMIN
+                && status == AccountStatus.PENDING
+                && !firstRegionAdmin) {
+            return Page.empty(pageable);
+        }
 
         // Проверяем наличие организационной области администратора.
         switch (actorRole) {
@@ -228,11 +239,22 @@ public class UserApprovalService {
                     ));
 
                     predicates.add(root.get("role").get("code").in(
+                            RoleCode.REGION_ADMIN,
                             RoleCode.MSU_ADMIN,
                             RoleCode.OO_ADMIN,
                             RoleCode.MENTOR,
                             RoleCode.MENTEE
                     ));
+
+                    // Ожидающие заявки REGION_ADMIN доступны только первому
+                    // региональному администратору. Подтверждённые и отклонённые
+                    // аккаунты коллег доступны для просмотра всем администраторам региона.
+                    if (!firstRegionAdmin) {
+                        predicates.add(cb.or(
+                                cb.notEqual(root.get("role").get("code"), RoleCode.REGION_ADMIN),
+                                cb.notEqual(root.get("accountStatus"), AccountStatus.PENDING)
+                        ));
+                    }
                 }
 
                 case MSU_ADMIN -> {
