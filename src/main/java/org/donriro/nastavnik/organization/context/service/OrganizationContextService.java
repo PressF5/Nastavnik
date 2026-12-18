@@ -87,11 +87,11 @@ public class OrganizationContextService {
     }
 
     private OrganizationUnitResponse toResponse(Msu msu) {
-        return new OrganizationUnitResponse(msu.getId(), msu.getCode(), msu.getName());
+        return new OrganizationUnitResponse(msu.getId(), null, msu.getName());
     }
 
     private OrganizationUnitResponse toResponse(EducationalOrganization organization) {
-        return new OrganizationUnitResponse(organization.getId(), organization.getCode(), organization.getName());
+        return new OrganizationUnitResponse(organization.getId(), null, organization.getName());
     }
 
     private ResponseStatusException forbidden() {

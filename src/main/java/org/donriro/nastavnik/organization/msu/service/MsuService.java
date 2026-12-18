@@ -40,14 +40,8 @@ public class MsuService {
         User actor = getUser(actorId);
         checkRegionAdmin(actor);
 
-        if (msuRepository.existsByRegionIdAndCode(actor.getRegion().getId(), request.code())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "МСУ с таким кодом уже существует в регионе.");
-        }
-
         Msu msu = new Msu();
-        msu.setCode(request.code());
         msu.setName(request.name().trim());
-
         // МСУ автоматически относится к региону текущего администратора.
         msu.setRegion(actor.getRegion());
 
@@ -128,11 +122,6 @@ public class MsuService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "МСУ не найдено.");
         }
 
-        if (msuRepository.existsByRegionIdAndCodeAndIdNot(actor.getRegion().getId(), request.code(), msuId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "МСУ с таким кодом уже существует в регионе.");
-        }
-
-        msu.setCode(request.code());
         msu.setName(request.name().trim());
 
         return msuRepository.save(msu);
@@ -183,15 +172,7 @@ public class MsuService {
 
             if (!normalizedSearch.isEmpty()) {
                 String pattern = "%" + normalizedSearch.toLowerCase(Locale.ROOT) + "%";
-                Predicate nameMatch = cb.like(cb.lower(root.get("name")), pattern);
-
-                try {
-                    Integer code = Integer.valueOf(normalizedSearch);
-                    Predicate codeMatch = cb.equal(root.get("code"), code);
-                    predicates.add(cb.or(nameMatch, codeMatch));
-                } catch (NumberFormatException ignored) {
-                    predicates.add(nameMatch);
-                }
+                predicates.add(cb.like(cb.lower(root.get("name")), pattern));
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
@@ -245,15 +226,7 @@ public class MsuService {
 
                     if (!normalizedSearch.isEmpty()) {
                         String pattern = "%" + normalizedSearch.toLowerCase(Locale.ROOT) + "%";
-                        Predicate nameMatch = cb.like(cb.lower(root.get("name")), pattern);
-
-                        try {
-                            Integer code = Integer.valueOf(normalizedSearch);
-                            Predicate codeMatch = cb.equal(root.get("code"), code);
-                            predicates.add(cb.or(nameMatch, codeMatch));
-                        } catch (NumberFormatException ignored) {
-                            predicates.add(nameMatch);
-                        }
+                        predicates.add(cb.like(cb.lower(root.get("name")), pattern));
                     }
 
                     return cb.and(predicates.toArray(Predicate[]::new));

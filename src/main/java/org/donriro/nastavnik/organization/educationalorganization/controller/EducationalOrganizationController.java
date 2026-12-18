@@ -26,7 +26,7 @@ public class EducationalOrganizationController {
                                                                   @Valid @RequestBody CreateEducationalOrganizationRequest request) {
         EducationalOrganization organization = educationalOrganizationService.create(principal.getUser().getId(), request);
         EducationalOrganizationResponse response = new EducationalOrganizationResponse(organization.getId(),
-                organization.getCode(), organization.getName(), organization.getMsu().getId(), organization.getMsu().getName());
+                organization.getName(), organization.getMsu().getId(), organization.getMsu().getName());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -36,7 +36,6 @@ public class EducationalOrganizationController {
         return ResponseEntity.ok(
                 new EducationalOrganizationResponse(
                         organization.getId(),
-                        organization.getCode(),
                         organization.getName(),
                         organization.getMsu().getId(),
                         organization.getMsu().getName()
@@ -59,7 +58,6 @@ public class EducationalOrganizationController {
         Page<EducationalOrganizationResponse> response = educationalOrganizationService.getPageForRegionAdmin(principal.getUser().getId(), search, page, size)
                 .map(organization -> new EducationalOrganizationResponse(
                         organization.getId(),
-                        organization.getCode(),
                         organization.getName(),
                         organization.getMsu().getId(),
                         organization.getMsu().getName()

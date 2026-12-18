@@ -17,13 +17,10 @@ import java.util.Optional;
 
 @Repository
 public interface EducationalOrganizationRepository extends JpaRepository<EducationalOrganization, Long>, JpaSpecificationExecutor<EducationalOrganization> {
-    boolean existsByMsuIdAndCodeAndIdNot(Long msuId, Integer code, Long id);
     boolean existsByMsuId(Long msuId);
     List<EducationalOrganization> findAllByMsuIdOrderByNameAsc(Long msuId);
     boolean existsByIdAndMsuId(Long id, Long msuId);
     boolean existsByIdAndMsuRegionId(Long id, Long regionId);
-    boolean existsByMsuIdAndCode(Long msuId, Integer code);
-    Page<EducationalOrganization> findAllByMsu_IdAndMsu_Region_IdOrderByNameAsc(Long msuId, Long regionId, Pageable pageable);
 
     /**
      * ОО, в которых ещё нет администратора с активной заявкой

@@ -27,7 +27,7 @@ public class MsuController {
     @PostMapping
     public ResponseEntity<MsuResponse> create(@AuthenticationPrincipal CustomUserDetails principal, @Valid @RequestBody CreateMsuRequest request) {
         Msu msu = msuService.create(principal.getUser().getId(), request);
-        MsuResponse response = new MsuResponse(msu.getId(), msu.getCode(), msu.getName(), msu.getRegion().getId());
+        MsuResponse response = new MsuResponse(msu.getId(), msu.getName(), msu.getRegion().getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -51,7 +51,7 @@ public class MsuController {
     @PutMapping("/{id}")
     public MsuResponse update(@AuthenticationPrincipal CustomUserDetails principal, @PathVariable Long id, @Valid @RequestBody CreateMsuRequest request) {
         Msu msu = msuService.update(principal.getUser().getId(), id, request);
-        return new MsuResponse(msu.getId(), msu.getCode(), msu.getName(), msu.getRegion().getId());
+        return new MsuResponse(msu.getId(), msu.getName(), msu.getRegion().getId());
     }
 
     @DeleteMapping("/{id}")
@@ -116,7 +116,6 @@ public class MsuController {
     private MsuResponse toResponse(Msu msu) {
         return new MsuResponse(
                 msu.getId(),
-                msu.getCode(),
                 msu.getName(),
                 msu.getRegion().getId()
         );
@@ -126,7 +125,6 @@ public class MsuController {
     toEducationalOrganizationResponse(EducationalOrganization organization) {
         return new EducationalOrganizationResponse(
                 organization.getId(),
-                organization.getCode(),
                 organization.getName(),
                 organization.getMsu().getId(),
                 organization.getMsu().getName()

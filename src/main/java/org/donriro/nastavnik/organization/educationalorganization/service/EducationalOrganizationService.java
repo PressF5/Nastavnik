@@ -52,14 +52,8 @@ public class EducationalOrganizationService {
 
         Msu msu = resolveMsu(actor, request.msuId());
 
-        // Код ОО должен быть уникальным в пределах одного МСУ.
-        if (educationalOrganizationRepository.existsByMsuIdAndCode(msu.getId(), request.code())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "ОО с таким кодом уже существует в данном МСУ.");
-        }
-
         EducationalOrganization organization = new EducationalOrganization();
 
-        organization.setCode(request.code());
         organization.setName(request.name().trim());
         organization.setMsu(msu);
 
@@ -80,13 +74,6 @@ public class EducationalOrganizationService {
 
         checkOrganizationAccess(actor, organization);
 
-        Long msuId = organization.getMsu().getId();
-
-        if (educationalOrganizationRepository.existsByMsuIdAndCodeAndIdNot(msuId, request.code(), organizationId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "ОО с таким кодом уже существует в данном МСУ.");
-        }
-
-        organization.setCode(request.code());
         organization.setName(request.name().trim());
 
         return educationalOrganizationRepository.save(organization);
@@ -143,12 +130,7 @@ public class EducationalOrganizationService {
                     if (!normalizedSearch.isEmpty()) {
                         String pattern = "%" + normalizedSearch.toLowerCase(Locale.ROOT) + "%";
                         Predicate nameMatch = cb.like(cb.lower(root.get("name")), pattern);
-                        try {
-                            Integer code = Integer.valueOf(normalizedSearch);
-                            predicates.add(cb.or(nameMatch, cb.equal(root.get("code"), code)));
-                        } catch (NumberFormatException ignored) {
-                            predicates.add(nameMatch);
-                        }
+                        predicates.add(nameMatch);
                     }
                     return cb.and(predicates.toArray(Predicate[]::new));
                 };

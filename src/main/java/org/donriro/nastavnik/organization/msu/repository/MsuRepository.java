@@ -21,8 +21,6 @@ public interface MsuRepository extends JpaRepository<Msu, Long>, JpaSpecificatio
     List<Msu> findAllByRegionIdOrderByNameAsc(Long regionId);
     List<Msu> findAllByOrderByNameAsc();
     boolean existsByIdAndRegionId(Long id, Long regionId);
-    boolean existsByRegionIdAndCode(Long regionId, Integer code);
-    boolean existsByRegionIdAndCodeAndIdNot(Long regionId, Integer code, Long id);
 
     /**
      * МСУ, в которых нет администратора со статусом PENDING или ACCEPTED.
