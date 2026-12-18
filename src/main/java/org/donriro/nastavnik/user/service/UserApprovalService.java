@@ -3,7 +3,6 @@ package org.donriro.nastavnik.user.service;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
-import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
 import org.donriro.nastavnik.mentorship.service.MentorParticipationService;
 import org.donriro.nastavnik.profile.value.dto.ProfileValueResponse;
 import org.donriro.nastavnik.profile.value.service.ProfileValueService;
@@ -44,7 +43,6 @@ public class UserApprovalService {
     private final UserAuditLogRepository userAuditLogRepository;
     private final ProfileValueService profileValueService;
     private final MentorParticipationService mentorParticipationService;
-    private final MentorshipRepository mentorshipRepository;
 
     public List<User> getPendingUsers(Long actorId) {
         User actor = getUser(actorId);
