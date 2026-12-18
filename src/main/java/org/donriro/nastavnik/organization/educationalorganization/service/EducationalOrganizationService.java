@@ -65,13 +65,12 @@ public class EducationalOrganizationService {
      * МСУ остаётся прежним.
      */
     @Transactional
-    @PreAuthorize("@roleAccess.isRegionAdmin(authentication) or @roleAccess.isMsuAdmin(authentication)")
+    @PreAuthorize("@roleAccess.isRegionAdmin(authentication)")
     public EducationalOrganization update(Long actorId, Long organizationId, UpdateEducationalOrganizationRequest request) {
         User actor = getUser(actorId);
-        checkAdministrator(actor);
+        checkRegionAdmin(actor);
 
         EducationalOrganization organization = getOrganization(organizationId);
-
         checkOrganizationAccess(actor, organization);
 
         organization.setName(request.name().trim());
@@ -83,13 +82,12 @@ public class EducationalOrganizationService {
      * Удаляет ОО, если к ней не прикреплены пользователи.
      */
     @Transactional
-    @PreAuthorize("@roleAccess.isRegionAdmin(authentication) " + "or @roleAccess.isMsuAdmin(authentication)")
+    @PreAuthorize("@roleAccess.isRegionAdmin(authentication)")
     public void delete(Long actorId, Long organizationId) {
         User actor = getUser(actorId);
-        checkAdministrator(actor);
+        checkRegionAdmin(actor);
 
         EducationalOrganization organization = getOrganization(organizationId);
-
         checkOrganizationAccess(actor, organization);
 
         if (userRepository.existsByEducationalOrganizationId(organizationId)) {
