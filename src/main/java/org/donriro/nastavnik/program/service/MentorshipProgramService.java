@@ -53,7 +53,7 @@ public class MentorshipProgramService {
     private final ProfessionalDeficitRepository deficitRepository;
 
     /**
-     * Создаёт ППН для действующей пары наставничества.
+     * Создаёт ИПН для действующей пары наставничества.
      * Одновременно создаёт три обязательных этапа программы.
      */
     @Transactional
@@ -69,17 +69,17 @@ public class MentorshipProgramService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Назначение наставничества не найдено."));
 
         if (mentorship.getStatus() != MentorshipStatus.ACCEPTED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Создать ППН можно только для действующей пары наставничества.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Создать ИПН можно только для действующей пары наставничества.");
         }
 
         // Одна программа на одну пару за учебный год.
         if (programRepository.existsByMentorship_Id(mentorshipId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Для этой пары ППН уже создана.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Для этой пары ИПН уже создана.");
         }
 
         AcademicYear academicYear = mentorship.getAcademicYear();
 
-        // Новую ППН можно создать только в действующем учебном году.
+        // Новую ИПН можно создать только в действующем учебном году.
         requireCurrentAcademicYear(academicYear);
 
         validateProgramDates(request, academicYear);
@@ -87,7 +87,7 @@ public class MentorshipProgramService {
         User curator = mentorship.getCreatedBy();
 
         if (curator == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Не удалось определить куратора ППН.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Не удалось определить куратора ИПН.");
         }
 
         MentorshipProgram program = new MentorshipProgram();
@@ -127,11 +127,11 @@ public class MentorshipProgramService {
         requireActiveAccount(currentUser);
 
         if (currentUser.getRole() == null || (currentUser.getRole().getCode() != RoleCode.MENTOR && currentUser.getRole().getCode() != RoleCode.MENTEE)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для просмотра ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для просмотра ИПН.");
         }
 
         MentorshipProgram program = programRepository.findByMentorship_Id(mentorshipId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН для этого назначения не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН для этого назначения не найдена."));
 
         Mentorship mentorship = program.getMentorship();
 
@@ -139,14 +139,14 @@ public class MentorshipProgramService {
         boolean isMentee = mentorship.getMentee().getId().equals(currentUser.getId());
 
         if (!isMentor && !isMentee) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ИПН.");
         }
 
         return toResponse(program);
     }
 
     /**
-     * Возвращает историю изменений ППН.
+     * Возвращает историю изменений ИПН.
      * Доступна только наставнику и наставляемому конкретной пары.
      */
     @Transactional(readOnly = true)
@@ -158,11 +158,11 @@ public class MentorshipProgramService {
         RoleCode roleCode = currentUser.getRole() != null ? currentUser.getRole().getCode() : null;
 
         if (roleCode != RoleCode.MENTOR && roleCode != RoleCode.MENTEE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для просмотра истории ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для просмотра истории ИПН.");
         }
 
         MentorshipProgram program = programRepository.findById(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."
                 ));
 
         Mentorship mentorship = program.getMentorship();
@@ -173,7 +173,7 @@ public class MentorshipProgramService {
         if (!isMentor && !isMentee) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "У вас нет доступа к истории этой ППН."
+                    "У вас нет доступа к истории этой ИПН."
             );
         }
 
@@ -194,7 +194,7 @@ public class MentorshipProgramService {
     }
 
     /**
-     * Обновляет основные данные ППН и содержание трёх этапов.
+     * Обновляет основные данные ИПН и содержание трёх этапов.
      */
     @Transactional
     public MentorshipProgramResponse update(Long programId, UpdateMentorshipProgramRequest request) {
@@ -203,7 +203,7 @@ public class MentorshipProgramService {
         requireActiveAccount(currentUser);
 
         if (currentUser.getRole() == null) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для редактирования ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для редактирования ИПН.");
         }
 
         RoleCode roleCode = currentUser.getRole().getCode();
@@ -212,11 +212,11 @@ public class MentorshipProgramService {
         boolean isMentee = roleCode == RoleCode.MENTEE;
 
         if (!isMentor && !isMentee) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для редактирования ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для редактирования ИПН.");
         }
 
         MentorshipProgram program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         // Сохраняем исходное состояние до внесения изменений.
         Map<String, Object> oldProgramValues = createProgramSnapshot(program);
@@ -233,19 +233,19 @@ public class MentorshipProgramService {
         boolean belongsToMentee = mentorship.getMentee().getId().equals(currentUser.getId());
 
         if ((isMentor && !belongsToMentor) || (isMentee && !belongsToMentee)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к редактированию этой ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к редактированию этой ИПН.");
         }
 
         if (program.getStatus() == ProgramStatus.COMPLETED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Завершённую ППН нельзя редактировать.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Завершённую ИПН нельзя редактировать.");
         }
 
         if (program.getStatus() == ProgramStatus.PENDING_MENTEE_APPROVAL) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Редактирование временно недоступно, пока ППН ожидает решения наставляемого.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Редактирование временно недоступно, пока ИПН ожидает решения наставляемого.");
         }
 
         if ((program.getStatus() == ProgramStatus.DRAFT || program.getStatus() == ProgramStatus.REVISION_REQUIRED) && !isMentor) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "На этом этапе редактировать ППН может только наставник.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "На этом этапе редактировать ИПН может только наставник.");
         }
 
         validateProgramDates(request.startDate(), request.endDate(), mentorship.getAcademicYear());
@@ -285,7 +285,7 @@ public class MentorshipProgramService {
         program.setStartDate(request.startDate());
         program.setEndDate(request.endDate());
 
-        // Проверяем, что изменение периода ППН и этапов
+        // Проверяем, что изменение периода ИПН и этапов
         // не нарушает сроки уже созданных задач.
         validateExistingTaskDates(program);
 
@@ -356,7 +356,7 @@ public class MentorshipProgramService {
     }
 
     /**
-     * Завершает ППН.
+     * Завершает ИПН.
      *
      * Успешное завершение возможно только после выполнения всех задач
      * и заполнения наставником итогового заключения.
@@ -371,25 +371,25 @@ public class MentorshipProgramService {
         requireActiveAccount(mentor);
 
         MentorshipProgram program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         Mentorship mentorship = program.getMentorship();
 
         if (!mentorship.getMentor().getId().equals(mentor.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Только наставник этой пары может завершить ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Только наставник этой пары может завершить ИПН.");
         }
 
         if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Завершить можно только ППН, находящуюся в реализации.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Завершить можно только ИПН, находящуюся в реализации.");
         }
 
-        // Нельзя завершить ППН, пока остаются дефициты,
+        // Нельзя завершить ИПН, пока остаются дефициты,
         // ожидающие согласования или возвращённые на доработку.
         boolean hasUnresolvedDeficits = deficitRepository.existsByProgram_IdAndStatusIn(programId,
                 List.of(ProfessionalDeficitStatus.PENDING_REVIEW, ProfessionalDeficitStatus.REVISION_REQUIRED));
 
         if (hasUnresolvedDeficits) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя завершить ППН: имеются профессиональные дефициты, ожидающие согласования или доработки.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя завершить ИПН: имеются профессиональные дефициты, ожидающие согласования или доработки.");
         }
 
         String finalConclusion = normalizeText(request.finalConclusion());
@@ -406,7 +406,7 @@ public class MentorshipProgramService {
             long completedTasks = taskRepository.countByProgram_IdAndStatus(programId, ProgramTaskStatus.COMPLETED);
 
             if (totalTasks != completedTasks) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя успешно завершить ППН: не все задачи выполнены и подтверждены наставником.");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Нельзя успешно завершить ИПН: не все задачи выполнены и подтверждены наставником.");
             }
 
             // Для успешного завершения причина досрочного завершения не нужна.
@@ -456,7 +456,7 @@ public class MentorshipProgramService {
     }
 
     /**
-     * Возвращает историю согласований ППН.
+     * Возвращает историю согласований ИПН.
      *
      * Доступна только наставнику и наставляемому конкретной пары.
      */
@@ -467,7 +467,7 @@ public class MentorshipProgramService {
         requireActiveAccount(currentUser);
 
         MentorshipProgram program = programRepository.findById(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         Mentorship mentorship = program.getMentorship();
 
@@ -475,7 +475,7 @@ public class MentorshipProgramService {
         boolean isMentee = mentorship.getMentee().getId().equals(currentUser.getId());
 
         if (!isMentor && !isMentee) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к истории согласований этой ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к истории согласований этой ИПН.");
         }
 
         return approvalRepository
@@ -504,13 +504,13 @@ public class MentorshipProgramService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "На текущую дату нет действующего учебного года."));
 
         if (!currentYear.getId().equals(academicYear.getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Создавать новые ППН можно только в течение учебного года этой пары.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Создавать новые ИПН можно только в течение учебного года этой пары.");
         }
     }
 
     /**
      * Проверяет сроки всех существующих задач после изменения
-     * периода ППН или дат её этапов.
+     * периода ИПН или дат её этапов.
      *
      * Сроки задач автоматически не изменяются.
      */
@@ -521,13 +521,13 @@ public class MentorshipProgramService {
             LocalDate startDate = task.getStartDate();
             LocalDate dueDate = task.getDueDate();
 
-            // Проверяем границы ППН.
+            // Проверяем границы ИПН.
             if (dueDate.isBefore(program.getStartDate())
                     || dueDate.isAfter(program.getEndDate())
                     || (startDate != null
                     && (startDate.isBefore(program.getStartDate())
                     || startDate.isAfter(program.getEndDate())))) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменение периода ППН нарушает сроки задачи «" + task.getTitle()
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменение периода ИПН нарушает сроки задачи «" + task.getTitle()
                                 + "». Сначала скорректируйте сроки задачи.");
             }
 
@@ -555,7 +555,7 @@ public class MentorshipProgramService {
     }
 
     /**
-     * Формирует снимок основных полей ППН.
+     * Формирует снимок основных полей ИПН.
      */
     private Map<String, Object> createProgramSnapshot(MentorshipProgram program) {
         Map<String, Object> values = new LinkedHashMap<>();
@@ -592,7 +592,7 @@ public class MentorshipProgramService {
     }
 
     /**
-     * Сохраняет запись об изменении ППН или её этапа.
+     * Сохраняет запись об изменении ИПН или её этапа.
      */
     private void saveHistory(
             MentorshipProgram program,
@@ -617,7 +617,7 @@ public class MentorshipProgramService {
     }
 
     /**
-     * Проверяет период ППН относительно учебного года.
+     * Проверяет период ИПН относительно учебного года.
      */
     private void validateProgramDates(LocalDate startDate, LocalDate endDate, AcademicYear academicYear) {
         LocalDate academicYearEnd = academicYear.getActualEndDate() != null
@@ -625,16 +625,16 @@ public class MentorshipProgramService {
                 : academicYear.getEndDate();
 
         if (endDate.isBefore(startDate)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Дата окончания ППН не может быть раньше даты начала.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Дата окончания ИПН не может быть раньше даты начала.");
         }
 
         if (startDate.isBefore(academicYear.getStartDate()) || endDate.isAfter(academicYearEnd)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Период ППН должен находиться внутри периода учебного года.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Период ИПН должен находиться внутри периода учебного года.");
         }
     }
 
     /**
-     * Проверяет период этапа относительно периода ППН.
+     * Проверяет период этапа относительно периода ИПН.
      */
     private void validateStageDates(LocalDate startDate, LocalDate endDate, LocalDate programStartDate, LocalDate programEndDate) {
         if ((startDate == null) != (endDate == null)) {
@@ -650,7 +650,7 @@ public class MentorshipProgramService {
         }
 
         if (startDate.isBefore(programStartDate) || endDate.isAfter(programEndDate)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Период этапа должен находиться внутри периода ППН.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Период этапа должен находиться внутри периода ИПН.");
         }
     }
 
@@ -678,7 +678,7 @@ public class MentorshipProgramService {
     }
 
     /**
-     * Проверяет, что период ППН находится внутри периода учебного года.
+     * Проверяет, что период ИПН находится внутри периода учебного года.
      */
     private void validateProgramDates(CreateMentorshipProgramRequest request, AcademicYear academicYear) {
         validateProgramDates(request.startDate(), request.endDate(), academicYear);
