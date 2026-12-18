@@ -41,7 +41,7 @@ public class ProgramDocumentPdfGenerator {
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
     /**
-     * Генерирует PDF по завершённой ППН.
+     * Генерирует PDF по завершённой ИПН.
      *
      * Файл формируется в памяти и не сохраняется на сервере.
      */
@@ -89,7 +89,7 @@ public class ProgramDocumentPdfGenerator {
             return outputStream.toByteArray();
 
         } catch (IOException exception) {
-            throw new IllegalStateException("Не удалось сформировать PDF-документ ППН.", exception);
+            throw new IllegalStateException("Не удалось сформировать PDF-документ ИПН.", exception);
         }
     }
 
@@ -101,7 +101,7 @@ public class ProgramDocumentPdfGenerator {
 
         information.setTitle(program.getTitle());
         information.setAuthor("Наставник+");
-        information.setSubject("Программа профессионального наставничества");
+        information.setSubject("Индивидуальная программа наставничества");
         information.setCreator("ЦОР «Адресное наставничество»");
         information.setCreationDate(Calendar.getInstance());
     }
@@ -126,7 +126,7 @@ public class ProgramDocumentPdfGenerator {
                 stream.beginText();
                 stream.setFont(font, 8);
                 stream.newLineAtOffset(LEFT_MARGIN, PAGE_HEIGHT - 28);
-                stream.showText("Наставник+ | Программа профессионального наставничества");
+                stream.showText("Наставник+ | Индивидуальная программа наставничества");
                 stream.endText();
 
                 // Разделительная линия сверху.
@@ -158,7 +158,8 @@ public class ProgramDocumentPdfGenerator {
      * Титульная страница.
      */
     private void writeTitlePage(PdfWriter writer, MentorshipProgram program) throws IOException {
-        writer.heading("ПРОГРАММА ПРОФЕССИОНАЛЬНОГО НАСТАВНИЧЕСТВА", 19);
+        writer.emptyLine();
+        writer.centered("индивидуальная программа наставничества", 19);
         writer.emptyLine();
 
         writer.centered(program.getTitle(), 15);
@@ -333,7 +334,7 @@ public class ProgramDocumentPdfGenerator {
     }
 
     /**
-     * Мероприятия, включённые в ППН.
+     * Мероприятия, включённые в ИПН.
      */
     private void writeEvents(
             PdfWriter writer,
@@ -483,7 +484,7 @@ public class ProgramDocumentPdfGenerator {
     /**
      * Формирует сводный раздел о профессиональном развитии наставляемого.
      *
-     * Используются только сведения, уже зафиксированные в ППН.
+     * Используются только сведения, уже зафиксированные в ИПН.
      */
     private void writeProfessionalDevelopment(
             PdfWriter writer,
