@@ -37,7 +37,7 @@ public class MentorshipProgramApprovalService {
     private final ProfessionalDeficitRepository deficitRepository;
 
     /**
-     * Наставник отправляет новую или исправленную ППН
+     * Наставник отправляет новую или исправленную ИПН
      * на утверждение наставляемому.
      */
     @Transactional
@@ -54,7 +54,7 @@ public class MentorshipProgramApprovalService {
         }
 
         if (program.getStatus() != ProgramStatus.DRAFT && program.getStatus() != ProgramStatus.REVISION_REQUIRED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Отправить ППН на утверждение можно только из статуса черновика или после возврата на доработку.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Отправить ИПН на утверждение можно только из статуса черновика или после возврата на доработку.");
         }
 
         boolean hasUnreviewedDeficits = deficitRepository.existsByProgram_IdAndStatusIn(
@@ -62,7 +62,7 @@ public class MentorshipProgramApprovalService {
                 List.of(ProfessionalDeficitStatus.PENDING_REVIEW, ProfessionalDeficitStatus.REVISION_REQUIRED));
 
         if (hasUnreviewedDeficits) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Перед отправкой ППН на согласование необходимо рассмотреть все профессиональные дефициты.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Перед отправкой ИПН на согласование необходимо рассмотреть все профессиональные дефициты.");
         }
 
         // Фиксируем решение наставника в журнале.
@@ -70,12 +70,12 @@ public class MentorshipProgramApprovalService {
 
         program.setStatus(ProgramStatus.PENDING_MENTEE_APPROVAL);
 
-        // Уведомляем наставляемого о необходимости согласовать ППН.
+        // Уведомляем наставляемого о необходимости согласовать ИПН.
         notificationService.create(
                 program.getMentorship().getMentee(),
                 mentor,
                 NotificationType.PROGRAM_APPROVAL_REQUIRED,
-                "Требуется согласование ППН",
+                "Требуется согласование ИПН",
                 "Наставник отправил вам программу наставничества на согласование.",
                 "PROGRAM",
                 program.getId()
@@ -83,7 +83,7 @@ public class MentorshipProgramApprovalService {
     }
 
     /**
-     * Наставляемый утверждает ППН или возвращает её наставнику
+     * Наставляемый утверждает ИПН или возвращает её наставнику
      * на доработку.
      */
     @Transactional
@@ -100,13 +100,13 @@ public class MentorshipProgramApprovalService {
         }
 
         if (program.getStatus() != ProgramStatus.PENDING_MENTEE_APPROVAL) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "ППН сейчас не ожидает утверждения наставляемым.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "ИПН сейчас не ожидает утверждения наставляемым.");
         }
 
         String comment = normalizeComment(request.comment());
 
         if (request.decision() == ProgramApprovalDecision.REVISION_REQUESTED && comment == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "При возврате ППН на доработку необходимо указать комментарий.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "При возврате ИПН на доработку необходимо указать комментарий.");
         }
 
         saveApproval(program, mentee, ProgramApprovalSide.MENTEE, request.decision(), comment);
@@ -114,12 +114,12 @@ public class MentorshipProgramApprovalService {
         if (request.decision() == ProgramApprovalDecision.APPROVED) {
             program.setStatus(ProgramStatus.IN_PROGRESS);
 
-            // Уведомляем наставника об утверждении ППН.
+            // Уведомляем наставника об утверждении ИПН.
             notificationService.create(
                     program.getMentorship().getMentor(),
                     mentee,
                     NotificationType.PROGRAM_APPROVED,
-                    "ППН согласована",
+                    "ИПН согласована",
                     "Наставляемый согласовал программу наставничества. Можно приступать к её реализации.",
                     "PROGRAM",
                     program.getId()
@@ -127,12 +127,12 @@ public class MentorshipProgramApprovalService {
         } else {
             program.setStatus(ProgramStatus.REVISION_REQUIRED);
 
-            // Уведомляем наставника о возврате ППН на доработку.
+            // Уведомляем наставника о возврате ИПН на доработку.
             notificationService.create(
                     program.getMentorship().getMentor(),
                     mentee,
                     NotificationType.PROGRAM_REVISION_REQUIRED,
-                    "ППН возвращена на доработку",
+                    "ИПН возвращена на доработку",
                     "Наставляемый вернул программу на доработку. Комментарий: " + comment,
                     "PROGRAM",
                     program.getId()
@@ -142,7 +142,7 @@ public class MentorshipProgramApprovalService {
 
     private MentorshipProgram findProgramForUpdate(Long programId) {
         return programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
     }
 
     private void saveApproval(MentorshipProgram program, User reviewer, ProgramApprovalSide side, ProgramApprovalDecision decision, String comment) {
