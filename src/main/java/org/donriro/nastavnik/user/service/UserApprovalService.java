@@ -576,7 +576,11 @@ public class UserApprovalService {
 
     private User changeStatus(Long actorId, Long targetId, AccountStatus newStatus) {
         User actor = getUser(actorId);
-        User target = getUser(targetId);
+        User target = userRepository.findByIdForUpdate(targetId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Пользователь не найден: " + targetId
+                ));
 
         if (actor.getId().equals(target.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Нельзя согласовать собственную заявку.");
