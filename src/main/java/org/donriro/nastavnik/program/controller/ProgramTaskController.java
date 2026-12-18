@@ -23,7 +23,7 @@ public class ProgramTaskController {
     private final ProgramTaskService taskService;
 
     /**
-     * Создаёт задачу в указанном этапе ППН.
+     * Создаёт задачу в указанном этапе ИПН.
      */
     @PostMapping("/stages/{stageId}/tasks")
     @PreAuthorize("hasRole('MENTOR')")
@@ -34,7 +34,7 @@ public class ProgramTaskController {
     }
 
     /**
-     * Возвращает все задачи ППН.
+     * Возвращает все задачи ИПН.
      */
     @GetMapping("/tasks")
     @PreAuthorize("hasAnyRole('MENTOR', 'MENTEE')")
