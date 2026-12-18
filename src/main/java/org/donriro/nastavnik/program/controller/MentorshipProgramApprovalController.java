@@ -16,7 +16,7 @@ public class MentorshipProgramApprovalController {
     private final MentorshipProgramApprovalService approvalService;
 
     /**
-     * Наставник отправляет ППН на утверждение наставляемому.
+     * Наставник отправляет ИПН на утверждение наставляемому.
      */
     @PostMapping("/submit-for-approval")
     @PreAuthorize("hasRole('MENTOR')")
@@ -26,7 +26,7 @@ public class MentorshipProgramApprovalController {
     }
 
     /**
-     * Наставляемый утверждает ППН или возвращает её на доработку.
+     * Наставляемый утверждает ИПН или возвращает её на доработку.
      */
     @PostMapping("/review")
     @PreAuthorize("hasRole('MENTEE')")
