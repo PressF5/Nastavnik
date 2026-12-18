@@ -49,7 +49,7 @@ public class ProgramEventService {
     private final ProgramEventDetailsMapper eventDetailsMapper;
 
     /**
-     * Возвращает мероприятия, которые можно добавить в ППН.
+     * Возвращает мероприятия, которые можно добавить в ИПН.
      */
     public List<ProgramEventResponse.EventDetailsResponse> getAvailable(Long programId) {
         User actor = getCurrentUser();
@@ -81,7 +81,7 @@ public class ProgramEventService {
     }
 
     /**
-     * Возвращает мероприятия, уже добавленные в ППН.
+     * Возвращает мероприятия, уже добавленные в ИПН.
      */
     public List<ProgramEventResponse> getAll(Long programId) {
         User actor = getCurrentUser();
@@ -109,7 +109,7 @@ public class ProgramEventService {
     }
 
     /**
-     * Добавляет мероприятие в ППН.
+     * Добавляет мероприятие в ИПН.
      */
     @Transactional
     public ProgramEventResponse add(Long programId, AddProgramEventRequest request) {
@@ -131,7 +131,7 @@ public class ProgramEventService {
         validateEventAvailability(program, academicYear, event);
 
         if (programEventRepository.existsByProgram_IdAndEvent_Id(programId, event.getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Это мероприятие уже добавлено в ППН.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Это мероприятие уже добавлено в ИПН.");
         }
 
         ProgramEvent programEvent = new ProgramEvent();
@@ -154,7 +154,7 @@ public class ProgramEventService {
                 program,
                 mentor,
                 NotificationType.PROGRAM_EVENT_ADDED,
-                "В ППН добавлено мероприятие",
+                "В ИПН добавлено мероприятие",
                 actorName(mentor) + " добавил(а) мероприятие: " + event.getName(),
                 "PROGRAM_EVENT",
                 saved.getId()
@@ -216,7 +216,7 @@ public class ProgramEventService {
     }
 
     /**
-     * Удаляет мероприятие из ППН.
+     * Удаляет мероприятие из ИПН.
      * Сначала необходимо удалить его связи с задачами.
      */
     @Transactional
@@ -234,7 +234,7 @@ public class ProgramEventService {
         ProgramEvent programEvent = findProgramEventForUpdate(programId, programEventId);
 
         if (taskEventRepository.existsByProgramEvent_Id(programEventId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Сначала удалите связи этого мероприятия с задачами ППН.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Сначала удалите связи этого мероприятия с задачами ИПН.");
         }
 
         Map<String, Object> oldValues = createSnapshot(programEvent);
@@ -257,15 +257,15 @@ public class ProgramEventService {
                 program,
                 mentor,
                 NotificationType.PROGRAM_EVENT_REMOVED,
-                "Мероприятие удалено из ППН",
-                actorName(mentor) + " удалил(а) мероприятие из ППН: " + eventName,
+                "Мероприятие удалено из ИПН",
+                actorName(mentor) + " удалил(а) мероприятие из ИПН: " + eventName,
                 "PROGRAM_EVENT",
                 programEventId
         );
     }
 
     /**
-     * Привязывает мероприятие из ППН к задаче.
+     * Привязывает мероприятие из ИПН к задаче.
      */
     @Transactional
     public ProgramTaskEventResponse addToTask(Long programId, Long taskId, Long programEventId) {
@@ -274,7 +274,7 @@ public class ProgramEventService {
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
-        // Сначала блокируем ППН, затем задачу.
+        // Сначала блокируем ИПН, затем задачу.
         MentorshipProgram program = findProgramForUpdate(programId);
         requireProgramInProgress(program);
 
@@ -330,7 +330,7 @@ public class ProgramEventService {
 
     /**
      * Удаляет связь мероприятия с задачей.
-     * Само мероприятие из ППН при этом остаётся.
+     * Само мероприятие из ИПН при этом остаётся.
      */
     @Transactional
     public void removeFromTask(Long programId, Long taskId, Long programEventId) {
@@ -339,7 +339,7 @@ public class ProgramEventService {
         requireRole(mentor, RoleCode.MENTOR);
         requireActiveAccount(mentor);
 
-        // Сначала блокируем ППН, затем задачу.
+        // Сначала блокируем ИПН, затем задачу.
         MentorshipProgram program = findProgramForUpdate(programId);
         requireProgramInProgress(program);
 
@@ -352,7 +352,7 @@ public class ProgramEventService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Связь мероприятия с задачей не найдена."));
 
         if (!link.getProgramEvent().getProgram().getId().equals(programId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Мероприятие не найдено в указанной ППН.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Мероприятие не найдено в указанной ИПН.");
         }
 
         Map<String, Object> oldValues = Map.of(
@@ -443,7 +443,7 @@ public class ProgramEventService {
 
     private void requireProgramInProgress(MentorshipProgram program) {
         if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять мероприятия можно только в ППН, находящейся в реализации.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять мероприятия можно только в ИПН, находящейся в реализации.");
         }
     }
 
@@ -461,7 +461,7 @@ public class ProgramEventService {
                 .equals(actorId);
 
         if (!isMentor && !isMentee) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к этой ИПН.");
         }
     }
 
@@ -485,27 +485,27 @@ public class ProgramEventService {
 
     private MentorshipProgram findProgram(Long programId) {
         return programRepository.findById(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
     }
 
     private MentorshipProgram findProgramForUpdate(Long programId) {
         return programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
     }
 
     private ProgramEvent findProgramEvent(Long programEventId, Long programId) {
         return programEventRepository.findByIdAndProgram_Id(programEventId, programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Мероприятие не найдено в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Мероприятие не найдено в указанной ИПН."));
     }
 
     private ProgramEvent findProgramEventForUpdate(Long programId, Long programEventId) {
         return programEventRepository.findByIdAndProgramIdForUpdate(programEventId, programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Мероприятие не найдено в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Мероприятие не найдено в указанной ИПН."));
     }
 
     private ProgramTask findTaskForUpdate(Long programId, Long taskId) {
         return taskRepository.findByIdAndProgramIdForUpdate(programId, taskId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ИПН."));
     }
 
     private Map<String, Object> createSnapshot(ProgramEvent programEvent) {
