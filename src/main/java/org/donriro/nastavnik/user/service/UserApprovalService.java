@@ -132,18 +132,6 @@ public class UserApprovalService {
         }
 
         RoleCode actorRole = actor.getRole().getCode();
-        boolean firstRegionAdmin = actorRole == RoleCode.REGION_ADMIN
-                && isFirstRegionAdmin(actor);
-
-        // Только первый региональный администратор видит ожидающие заявки коллег.
-        // Остальные администраторы могут видеть уже обработанные аккаунты REGION_ADMIN.
-        if (actorRole == RoleCode.REGION_ADMIN
-                && role == RoleCode.REGION_ADMIN
-                && status == AccountStatus.PENDING
-                && !firstRegionAdmin) {
-            return Page.empty(pageable);
-        }
-
         // Проверяем наличие организационной области администратора.
         switch (actorRole) {
             case REGION_ADMIN -> {
@@ -239,22 +227,9 @@ public class UserApprovalService {
                     ));
 
                     predicates.add(root.get("role").get("code").in(
-                            RoleCode.REGION_ADMIN,
                             RoleCode.MSU_ADMIN,
-                            RoleCode.OO_ADMIN,
-                            RoleCode.MENTOR,
-                            RoleCode.MENTEE
+                            RoleCode.OO_ADMIN
                     ));
-
-                    // Ожидающие заявки REGION_ADMIN доступны только первому
-                    // региональному администратору. Подтверждённые и отклонённые
-                    // аккаунты коллег доступны для просмотра всем администраторам региона.
-                    if (!firstRegionAdmin) {
-                        predicates.add(cb.or(
-                                cb.notEqual(root.get("role").get("code"), RoleCode.REGION_ADMIN),
-                                cb.notEqual(root.get("accountStatus"), AccountStatus.PENDING)
-                        ));
-                    }
                 }
 
                 case MSU_ADMIN -> {
@@ -281,8 +256,7 @@ public class UserApprovalService {
 
                     predicates.add(root.get("role").get("code").in(
                             RoleCode.OO_ADMIN,
-                            RoleCode.MENTOR,
-                            RoleCode.MENTEE
+                            RoleCode.MENTOR
                     ));
                 }
 
@@ -292,7 +266,7 @@ public class UserApprovalService {
                             actor.getEducationalOrganization().getId()
                     ));
 
-                    predicates.add(root.get("role").get("code").in(RoleCode.MENTOR, RoleCode.MENTEE));
+                    predicates.add(root.get("role").get("code").in(RoleCode.MENTEE));
                 }
 
                 default -> throw new AccessDeniedException("Недостаточно прав для просмотра списка пользователей.");
