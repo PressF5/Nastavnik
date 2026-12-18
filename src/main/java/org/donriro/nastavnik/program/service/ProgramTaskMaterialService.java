@@ -67,10 +67,10 @@ public class ProgramTaskMaterialService {
         User actor = getCurrentUser();
         requireActiveAccount(actor);
 
-        // Сначала блокируем ППН, чтобы синхронизировать изменение материалов
+        // Сначала блокируем ИПН, чтобы синхронизировать изменение материалов
         // с операцией завершения программы.
         var program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         requireProgramInProgress(program);
 
@@ -113,10 +113,10 @@ public class ProgramTaskMaterialService {
         User actor = getCurrentUser();
         requireActiveAccount(actor);
 
-        // Сначала блокируем ППН, чтобы синхронизировать изменение материалов
+        // Сначала блокируем ИПН, чтобы синхронизировать изменение материалов
         // с операцией завершения программы.
         var program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         requireProgramInProgress(program);
 
@@ -156,10 +156,10 @@ public class ProgramTaskMaterialService {
         User actor = getCurrentUser();
         requireActiveAccount(actor);
 
-        // Сначала блокируем ППН, чтобы синхронизировать изменение материалов
+        // Сначала блокируем ИПН, чтобы синхронизировать изменение материалов
         // с операцией завершения программы.
         var program = programRepository.findByIdForUpdate(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         requireProgramInProgress(program);
 
@@ -187,18 +187,18 @@ public class ProgramTaskMaterialService {
 
     private void requireProgramInProgress(MentorshipProgram program) {
         if (program.getStatus() != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять материалы можно только в ППН, находящейся в реализации.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять материалы можно только в ИПН, находящейся в реализации.");
         }
     }
 
     private ProgramTask findTask(Long programId, Long taskId) {
         return taskRepository.findByIdAndProgram_Id(taskId, programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ИПН."));
     }
 
     private ProgramTask findTaskForUpdate(Long programId, Long taskId) {
         return taskRepository.findByIdAndProgramIdForUpdate(programId, taskId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ППН."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена в указанной ИПН."));
     }
 
     private ProgramTaskMaterial findMaterial(Long taskId, Long materialId) {
@@ -208,7 +208,7 @@ public class ProgramTaskMaterialService {
 
     private void requireEditableTask(ProgramTask task) {
         if (task.getProgram().getStatus() != ProgramStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять материалы можно только в ППН, находящейся в реализации.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Изменять материалы можно только в ИПН, находящейся в реализации.");
         }
 
         ProgramTaskStatus status = task.getStatus();
