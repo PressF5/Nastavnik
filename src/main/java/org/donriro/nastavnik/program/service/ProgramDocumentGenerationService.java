@@ -41,7 +41,7 @@ public class ProgramDocumentGenerationService {
     private final ProgramDocumentPdfGenerator pdfGenerator;
 
     /**
-     * Возвращает историю генерации PDF конкретной ППН.
+     * Возвращает историю генерации PDF конкретной ИПН.
      */
     public List<ProgramDocumentGenerationResponse> getHistory(Long programId) {
         User currentUser = getCurrentUser();
@@ -50,7 +50,7 @@ public class ProgramDocumentGenerationService {
         requireParticipantRole(currentUser);
 
         MentorshipProgram program = programRepository.findById(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         requireProgramAccess(program, currentUser);
 
@@ -65,7 +65,7 @@ public class ProgramDocumentGenerationService {
     }
 
     /**
-     * Формирует PDF завершённой ППН и сохраняет запись в истории генераций.
+     * Формирует PDF завершённой ИПН и сохраняет запись в истории генераций.
      */
     @Transactional
     public byte[] generatePdf(Long programId) {
@@ -75,12 +75,12 @@ public class ProgramDocumentGenerationService {
         requireParticipantRole(currentUser);
 
         MentorshipProgram program = programRepository.findById(programId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ППН не найдена."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ИПН не найдена."));
 
         requireProgramAccess(program, currentUser);
 
         if (program.getStatus() != ProgramStatus.COMPLETED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Сформировать PDF можно только после завершения ППН.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Сформировать PDF можно только после завершения ИПН.");
         }
 
         List<ProgramStage> stages = stageRepository.findAllByProgram_IdOrderBySortOrderAsc(programId);
@@ -138,13 +138,13 @@ public class ProgramDocumentGenerationService {
 
     private void requireParticipantRole(User user) {
         if (user.getRole() == null) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для просмотра документов ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Недостаточно прав для просмотра документов ИПН.");
         }
 
         RoleCode roleCode = user.getRole().getCode();
 
         if (roleCode != RoleCode.MENTOR && roleCode != RoleCode.MENTEE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Просматривать документы ППН могут только участники наставнической пары.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Просматривать документы ИПН могут только участники наставнической пары.");
         }
     }
 
@@ -160,7 +160,7 @@ public class ProgramDocumentGenerationService {
                 .equals(currentUser.getId());
 
         if (!isMentor && !isMentee) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к документам этой ППН.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к документам этой ИПН.");
         }
     }
 
