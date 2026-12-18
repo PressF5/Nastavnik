@@ -443,8 +443,7 @@ public class UserApprovalService {
         return switch (actorRole) {
             case REGION_ADMIN ->
                     (targetRole == RoleCode.MSU_ADMIN
-                            || targetRole == RoleCode.OO_ADMIN
-                            || targetRole == RoleCode.MENTOR)
+                            || targetRole == RoleCode.OO_ADMIN)
                             && sameRegion(actor, target);
 
             case MSU_ADMIN ->
