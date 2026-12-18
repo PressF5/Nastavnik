@@ -444,14 +444,12 @@ public class UserApprovalService {
             case REGION_ADMIN ->
                     (targetRole == RoleCode.MSU_ADMIN
                             || targetRole == RoleCode.OO_ADMIN
-                            || targetRole == RoleCode.MENTOR
-                            || targetRole == RoleCode.MENTEE)
+                            || targetRole == RoleCode.MENTOR)
                             && sameRegion(actor, target);
 
             case MSU_ADMIN ->
                     (targetRole == RoleCode.OO_ADMIN
-                            || targetRole == RoleCode.MENTOR
-                            || targetRole == RoleCode.MENTEE)
+                            || targetRole == RoleCode.MENTOR)
                             && sameMsu(actor, target);
 
             case OO_ADMIN ->
