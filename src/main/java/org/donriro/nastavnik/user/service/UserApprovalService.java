@@ -424,8 +424,7 @@ public class UserApprovalService {
                             && sameMsu(actor, target);
 
             case OO_ADMIN ->
-                    (targetRole == RoleCode.MENTOR
-                            || targetRole == RoleCode.MENTEE)
+                    targetRole == RoleCode.MENTEE
                             && sameOrganization(actor, target);
 
             default -> false;
