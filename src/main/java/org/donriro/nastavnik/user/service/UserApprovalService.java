@@ -618,7 +618,18 @@ public class UserApprovalService {
             // Администратор региона:
             // подтверждает администраторов МСУ и администраторов ОО
             // только в пределах своего региона.
-            case REGION_ADMIN -> (targetRole == RoleCode.MSU_ADMIN || targetRole == RoleCode.OO_ADMIN) && sameRegion(actor, target);
+            case REGION_ADMIN -> {
+                if (!sameRegion(actor, target)) {
+                    yield false;
+                }
+
+                if (targetRole == RoleCode.REGION_ADMIN) {
+                    yield isFirstRegionAdmin(actor);
+                }
+
+                yield targetRole == RoleCode.MSU_ADMIN
+                        || targetRole == RoleCode.OO_ADMIN;
+            }
 
             // Администратор МСУ:
             // подтверждает администраторов ОО и наставников
@@ -630,6 +641,20 @@ public class UserApprovalService {
             case OO_ADMIN -> targetRole == RoleCode.MENTEE && sameOrganization(actor, target);
             default -> false;
         };
+    }
+
+    private boolean isFirstRegionAdmin(User actor) {
+        if (actor.getRegion() == null) {
+            return false;
+        }
+
+        return userRepository
+                .findFirstByRegion_IdAndRole_CodeOrderByIdAsc(
+                        actor.getRegion().getId(),
+                        RoleCode.REGION_ADMIN
+                )
+                .map(firstAdmin -> firstAdmin.getId().equals(actor.getId()))
+                .orElse(false);
     }
 
     private boolean hasManagementScope(User actor, User target) {

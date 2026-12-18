@@ -26,10 +26,6 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     boolean existsByRoleCodeAndMsuIdAndAccountStatusIn(RoleCode roleCode, Long id, List<AccountStatus> activeAdminStatuses);
     boolean existsByRoleCodeAndEducationalOrganizationIdAndAccountStatusIn(RoleCode roleCode, Long educationalOrganizationId, List<AccountStatus> statuses);
     List<User> findAllByAccountStatus(AccountStatus status);
-    /**
-     * Возвращает всех подтверждённых и незаблокированных наставников.
-     */
-    List<User> findAllByRole_CodeAndAccountStatusAndBlockedFalse(RoleCode roleCode, AccountStatus accountStatus);
 
     @Query("""
         select u
@@ -153,4 +149,14 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     boolean existsByEmailAndIdNot(String email, Long id);
 
+    long countByRegion_IdAndRole_CodeAndAccountStatusIn(
+            Long regionId,
+            RoleCode roleCode,
+            List<AccountStatus> statuses
+    );
+
+    Optional<User> findFirstByRegion_IdAndRole_CodeOrderByIdAsc(
+            Long regionId,
+            RoleCode roleCode
+    );
 }

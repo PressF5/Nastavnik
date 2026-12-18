@@ -36,6 +36,9 @@ public record RegistrationRequest(
         RoleCode role,
 
         @Positive
+        Integer regionCode,
+
+        @Positive
         Long msuId,
 
         @Positive

@@ -17,6 +17,8 @@ import java.time.ZoneOffset;
 public class RegistrationRequestValidator implements ConstraintValidator<ValidRegistration, RegistrationRequest> {
 
     private final EducationalOrganizationRepository educationalOrganizationRepository;
+
+    private static final String REGION_CODE_FIELD_NAME = "regionCode";
     private static final int MAX_MENTEE_AGE = 35;
     private static final String EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME = "educationalOrganizationId";
     private static final String MSU_ID_FIELD_NAME = "msuId";
@@ -35,10 +37,46 @@ public class RegistrationRequestValidator implements ConstraintValidator<ValidRe
         boolean valid = validateBirthDate(request.birthDate(), today, context);
 
         valid &= switch (request.role()) {
-            case REGION_ADMIN -> true;
+            case REGION_ADMIN -> validateRegionAdmin(request, context);
             case MSU_ADMIN -> validateMsuAdmin(request, context);
             case OO_ADMIN, MENTOR, MENTEE -> validateEducationalOrganizationUser(request, today, context);
         };
+
+        return valid;
+    }
+
+    private boolean validateRegionAdmin(
+            RegistrationRequest request,
+            ConstraintValidatorContext context
+    ) {
+        boolean valid = true;
+
+        if (request.regionCode() == null) {
+            addViolation(
+                    context,
+                    REGION_CODE_FIELD_NAME,
+                    "Для REGION_ADMIN необходимо указать код региона."
+            );
+            valid = false;
+        }
+
+        if (request.msuId() != null) {
+            addViolation(
+                    context,
+                    MSU_ID_FIELD_NAME,
+                    "Для REGION_ADMIN не нужно указывать МСУ."
+            );
+            valid = false;
+        }
+
+        if (request.educationalOrganizationId() != null) {
+            addViolation(
+                    context,
+                    EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME,
+                    "Для REGION_ADMIN не нужно указывать образовательную организацию."
+            );
+            valid = false;
+        }
 
         return valid;
     }

@@ -6,6 +6,7 @@ import org.donriro.nastavnik.organization.educationalorganization.repository.Edu
 import org.donriro.nastavnik.organization.msu.entity.Msu;
 import org.donriro.nastavnik.organization.msu.repository.MsuRepository;
 import org.donriro.nastavnik.organization.region.entity.Region;
+import org.donriro.nastavnik.organization.region.repository.RegionRepository;
 import org.donriro.nastavnik.user.dto.request.RegistrationRequest;
 import org.donriro.nastavnik.user.entity.Role;
 import org.donriro.nastavnik.user.entity.User;
@@ -14,9 +15,11 @@ import org.donriro.nastavnik.user.repository.RoleRepository;
 import org.donriro.nastavnik.user.repository.UserRepository;
 import org.donriro.nastavnik.user.role.RoleCode;
 import org.donriro.nastavnik.user.status.AccountStatus;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +36,7 @@ public class RegistrationService {
     private final MsuRepository msuRepository;
     private final EducationalOrganizationRepository educationalOrganizationRepository;
     private final PasswordEncoder passwordEncoder;
+    private final RegionRepository regionRepository;
 
     @Transactional
     public User register(RegistrationRequest request) {
@@ -45,12 +49,55 @@ public class RegistrationService {
         checkEmailUniqueness(normalizedEmail);
 
         return switch (roleCode) {
-            case MSU_ADMIN -> registerMsuAdmin(request, normalizedEmail, role);
-            case OO_ADMIN -> registerOoAdmin(request, normalizedEmail, role);
-            case MENTOR -> registerMentor(request, normalizedEmail, role);
-            case MENTEE -> registerMentee(request, normalizedEmail, role);
-            case REGION_ADMIN -> throw new InvalidRegistrationRoleException("Регистрация REGION_ADMIN через обычную регистрацию запрещена.");
+            case REGION_ADMIN ->
+                    registerRegionAdmin(request, normalizedEmail, role);
+            case MSU_ADMIN ->
+                    registerMsuAdmin(request, normalizedEmail, role);
+            case OO_ADMIN ->
+                    registerOoAdmin(request, normalizedEmail, role);
+            case MENTOR ->
+                    registerMentor(request, normalizedEmail, role);
+            case MENTEE ->
+                    registerMentee(request, normalizedEmail, role);
         };
+    }
+
+    private User registerRegionAdmin(
+            RegistrationRequest request,
+            String email,
+            Role role
+    ) {
+        Region region = regionRepository
+                .findByCodeForUpdate(request.regionCode())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Регион с указанным кодом не найден."
+                ));
+
+        long currentCount = userRepository
+                .countByRegion_IdAndRole_CodeAndAccountStatusIn(
+                        region.getId(),
+                        RoleCode.REGION_ADMIN,
+                        ACTIVE_ADMIN_STATUSES
+                );
+
+        if (currentCount >= 3) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "В регионе уже зарегистрированы три региональных администратора."
+            );
+        }
+
+        User user = buildUser(
+                request,
+                email,
+                role,
+                region,
+                null,
+                null
+        );
+
+        return userRepository.save(user);
     }
 
     private void checkRegionInitialized() {
