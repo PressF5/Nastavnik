@@ -25,7 +25,7 @@ public class PasswordResetRequestService {
 
     @Transactional
     public void submit(PasswordResetRequest request) {
-        if (request.role() == null || request.role() == RoleCode.REGION_ADMIN) {
+        if (request.role() == null) {
             return;
         }
 
@@ -73,6 +73,12 @@ public class PasswordResetRequestService {
             case MSU_ADMIN -> target.getRegion() == null ? List.of()
                     : userRepository.findAllByRole_CodeAndRegion_IdAndAccountStatusAndBlockedFalse(
                             RoleCode.REGION_ADMIN, target.getRegion().getId(), AccountStatus.ACCEPTED);
+            case REGION_ADMIN -> target.getRegion() == null ? List.of()
+                    : userRepository.findAllByRole_CodeAndRegion_IdAndAccountStatusAndBlockedFalse(
+                            RoleCode.REGION_ADMIN, target.getRegion().getId(), AccountStatus.ACCEPTED)
+                    .stream()
+                    .filter(admin -> !admin.getId().equals(target.getId()))
+                    .toList();
             default -> List.of();
         };
     }
