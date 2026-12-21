@@ -247,11 +247,20 @@ public class UserApprovalService {
                                 RoleCode.MSU_ADMIN,
                                 RoleCode.OO_ADMIN
                         ));
-                    } else if (status == AccountStatus.PENDING && isFirstRegionAdmin(actor)) {
-                        predicates.add(root.get("role").get("code").in(
-                                RoleCode.REGION_ADMIN,
-                                RoleCode.MSU_ADMIN,
-                                RoleCode.OO_ADMIN
+                    } else if (isFirstRegionAdmin(actor)) {
+                        // Заявки дополнительных региональных администраторов
+                        // видит только первый администратор региона.
+                        // Подтверждённые региональные администраторы не попадают
+                        // в общий список пользователей.
+                        predicates.add(cb.or(
+                                cb.and(
+                                        cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
+                                        cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
+                                ),
+                                root.get("role").get("code").in(
+                                        RoleCode.MSU_ADMIN,
+                                        RoleCode.OO_ADMIN
+                                )
                         ));
                     } else {
                         predicates.add(root.get("role").get("code").in(
