@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.security.config.RefreshTokenRotation;
 import org.donriro.nastavnik.security.exception.InvalidRefreshTokenException;
 import org.donriro.nastavnik.security.service.RefreshTokenService;
+import org.donriro.nastavnik.notification.repository.NotificationRepository;
+import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.user.dto.request.LoginRequest;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.exception.InvalidCredentialsException;
@@ -16,6 +18,8 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
@@ -28,6 +32,8 @@ public class AuthenticationService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final UserRepository userRepository;
+    private final NotificationRepository notificationRepository;
+    private static final String PASSWORD_RESET_REQUEST_ENTITY = "PASSWORD_RESET_REQUEST";
 
     @Transactional
     public AuthenticationResult authenticate(LoginRequest request) {
@@ -38,6 +44,13 @@ public class AuthenticationService {
 
             CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
             User user = userDetails.getUser();
+
+            if (hasPendingPasswordResetRequest(user.getId())) {
+                throw new ResponseStatusException(
+                        HttpStatus.LOCKED,
+                        "Для вашей учётной записи ожидается сброс пароля администратором. Вход временно недоступен."
+                );
+            }
 
             String accessToken = jwtService.generateAccessToken(userDetails);
             String refreshToken = refreshTokenService.createToken(user);
@@ -54,7 +67,7 @@ public class AuthenticationService {
         User user = userRepository.findById(rotation.userId())
                 .orElseThrow(() -> new InvalidRefreshTokenException("Пользователь не найден."));
 
-        // Проверяем актуальное состояние аккаунта из БД.
+        // Заявка на сброс пароля блокирует и обновление сессии.\n        if (hasPendingPasswordResetRequest(user.getId())) {\n            refreshTokenService.revokeByRawToken(rotation.refreshToken());\n            throw new InvalidRefreshTokenException("Для вашей учётной записи ожидается сброс пароля администратором.");\n        }\n\n        // Проверяем актуальное состояние аккаунта из БД.
         if (user.getAccountStatus() != AccountStatus.ACCEPTED || user.isBlocked()) {
             // Отзываем только что созданный refresh-токен,
             // поскольку клиенту он не будет выдан.
@@ -67,7 +80,7 @@ public class AuthenticationService {
         return new AuthenticationResult(user, accessToken, rotation.refreshToken());
     }
 
-    public void logout(String rawRefreshToken) {
+    private boolean hasPendingPasswordResetRequest(Long userId) {\n        return notificationRepository.existsByActor_IdAndTypeAndRelatedEntityType(\n                userId,\n                NotificationType.PASSWORD_RESET_REQUEST,\n                PASSWORD_RESET_REQUEST_ENTITY\n        );\n    }\n\n    public void logout(String rawRefreshToken) {
         refreshTokenService.revokeByRawToken(rawRefreshToken);
     }
 }
