@@ -114,6 +114,12 @@ public class UserApprovalService {
         return changeBlockedStatus(actorId, targetId, false);
     }
 
+    /**
+     * Возвращает пользователей, доступных администратору в его организационной области.
+     *
+     * Ограничения доступа формируются внутри Specification, поэтому все условия
+     * применяются и к выборке данных, и к подсчёту записей для пагинации.
+     */
     public Page<User> getUsers(
             Long actorId,
             RoleCode role,
@@ -136,36 +142,23 @@ public class UserApprovalService {
             );
         }
 
+        if (actor.getRole() == null || actor.getRole().getCode() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Для пользователя не определена роль."
+            );
+        }
+
         RoleCode actorRole = actor.getRole().getCode();
-        // Проверяем наличие организационной области администратора.
+
+        // Проверяем организационный контекст до построения критериев запроса.
         switch (actorRole) {
             case REGION_ADMIN -> {
-                predicates.add(cb.equal(
-                        root.get("region").get("id"),
-                        actor.getRegion().getId()
-                ));
-
-                if (passwordResetRequestsOnly) {
-                    predicates.add(root.get("role").get("code").in(
-                            RoleCode.REGION_ADMIN,
-                            MSU_ADMIN,
-                            OO_ADMIN
-                    ));
-                } else {
-                    // Любой администратор региона видит ожидающие подтверждения
-                    // заявки других региональных администраторов своего региона.
-                    // Подтверждённые региональные администраторы не попадают
-                    // в обычный список пользователей.
-                    predicates.add(cb.or(
-                            cb.and(
-                                    cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
-                                    cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
-                            ),
-                            root.get("role").get("code").in(
-                                    MSU_ADMIN,
-                                    OO_ADMIN
-                            )
-                    ));
+                if (actor.getRegion() == null) {
+                    throw new ResponseStatusException(
+                            HttpStatus.FORBIDDEN,
+                            "Для администратора не определён регион."
+                    );
                 }
             }
             case MSU_ADMIN -> {
@@ -188,6 +181,22 @@ public class UserApprovalService {
                     "Недостаточно прав для просмотра списка пользователей."
             );
         }
+
+        // Заявка на сброс пароля создаётся от имени пользователя.
+        // Уведомление находится у администратора, который может выполнить сброс.
+        List<Long> passwordResetUserIds = passwordResetRequestsOnly
+                ? notificationRepository
+                        .findAllByRecipient_IdAndTypeAndRelatedEntityType(
+                                actorId,
+                                NotificationType.PASSWORD_RESET_REQUEST,
+                                "PASSWORD_RESET_REQUEST"
+                        )
+                        .stream()
+                        .filter(notification -> notification.getActor() != null)
+                        .map(notification -> notification.getActor().getId())
+                        .distinct()
+                        .toList()
+                : List.of();
 
         Specification<User> specification = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -229,35 +238,21 @@ public class UserApprovalService {
                 ));
             }
 
-            if (passwordResetRequestsOnly) {
-                List<Long> requestUserIds = notificationRepository
-                        .findAllByRecipient_IdAndTypeAndRelatedEntityType(actorId, NotificationType.PASSWORD_RESET_REQUEST, "PASSWORD_RESET_REQUEST")
-                        .stream()
-                        .filter(notification -> notification.getActor() != null)
-                        .map(notification -> notification.getActor().getId())
-                        .distinct()
-                        .toList();
-                predicates.add(requestUserIds.isEmpty()
-                        ? cb.disjunction()
-                        : root.get("id").in(requestUserIds));
-            }
-
-            // Фильтр по роли.
+            // Фильтры, общие для всех ролей администратора.
             if (role != null) {
                 predicates.add(cb.equal(root.get("role").get("code"), role));
             }
 
-            // Фильтр по статусу аккаунта.
             if (status != null) {
                 predicates.add(cb.equal(root.get("accountStatus"), status));
             }
 
-            // Фильтр по блокировке.
             if (blocked != null) {
                 predicates.add(cb.equal(root.get("blocked"), blocked));
             }
 
-            // Ограничиваем список ролями и организационной областью администратора.
+            // Организационная область и доступные роли определяются сервером,
+            // а не переданными клиентом параметрами фильтрации.
             switch (actorRole) {
                 case REGION_ADMIN -> {
                     predicates.add(cb.equal(
@@ -272,40 +267,28 @@ public class UserApprovalService {
                                 OO_ADMIN
                         ));
                     } else {
-                        // Любой администратор региона видит ожидающие подтверждения
-                        // заявки других региональных администраторов своего региона.
-                        // Подтверждённые региональные администраторы не попадают
-                        // в обычный список пользователей.
+                        // В обычном списке видны администраторы МСУ и ОО,
+                        // а также ожидающие подтверждения заявки других
+                        // региональных администраторов того же региона.
                         predicates.add(cb.or(
                                 cb.and(
                                         cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
                                         cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
                                 ),
-                                root.get("role").get("code").in(
-                                        MSU_ADMIN,
-                                        OO_ADMIN
-                                )
-                        ));
-                    }
-                        predicates.add(root.get("role").get("code").in(
-                                MSU_ADMIN,
-                                OO_ADMIN
+                                root.get("role").get("code").in(MSU_ADMIN, OO_ADMIN)
                         ));
                     }
                 }
-
                 case MSU_ADMIN -> {
                     Long actorMsuId = actor.getMsu().getId();
 
-                    // Оба соединения должны быть LEFT JOIN:
-                    // пользователь может быть связан с МСУ напрямую или через ОО.
+                    // У пользователя связь с МСУ может быть прямой
+                    // либо через образовательную организацию.
                     var userMsu = root.join("msu", JoinType.LEFT);
-
                     var educationalOrganization = root.join(
                             "educationalOrganization",
                             JoinType.LEFT
                     );
-
                     var organizationMsu = educationalOrganization.join(
                             "msu",
                             JoinType.LEFT
@@ -321,17 +304,27 @@ public class UserApprovalService {
                             RoleCode.MENTOR
                     ));
                 }
-
                 case OO_ADMIN -> {
                     predicates.add(cb.equal(
                             root.get("educationalOrganization").get("id"),
                             actor.getEducationalOrganization().getId()
                     ));
-
-                    predicates.add(root.get("role").get("code").in(RoleCode.MENTEE));
+                    predicates.add(cb.equal(
+                            root.get("role").get("code"),
+                            RoleCode.MENTEE
+                    ));
                 }
+                default -> throw new AccessDeniedException(
+                        "Недостаточно прав для просмотра списка пользователей."
+                );
+            }
 
-                default -> throw new AccessDeniedException("Недостаточно прав для просмотра списка пользователей.");
+            // При включённом фильтре оставляем только пользователей,
+            // по которым администратору адресована активная заявка.
+            if (passwordResetRequestsOnly) {
+                predicates.add(passwordResetUserIds.isEmpty()
+                        ? cb.disjunction()
+                        : root.get("id").in(passwordResetUserIds));
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));
