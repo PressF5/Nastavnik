@@ -49,7 +49,7 @@ public class PasswordResetRequestService {
             return;
         }
 
-        // Немедленно завершаем существующие сессии после регистрации заявки.
+        // Отзываем refresh-токены, чтобы пользователь не мог продлить существующие сессии.
         refreshTokenService.revokeAllForUser(target.getId());
 
         for (User recipient : recipients) {
