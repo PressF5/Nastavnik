@@ -3,6 +3,7 @@ package org.donriro.nastavnik.user.service;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.notification.repository.NotificationRepository;
 import org.donriro.nastavnik.notification.service.NotificationService;
+import org.donriro.nastavnik.security.service.RefreshTokenService;
 import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.user.dto.request.PasswordResetRequest;
 import org.donriro.nastavnik.user.entity.User;
@@ -22,6 +23,7 @@ public class PasswordResetRequestService {
     private final UserRepository userRepository;
     private final NotificationRepository notificationRepository;
     private final NotificationService notificationService;
+    private final RefreshTokenService refreshTokenService;
 
     @Transactional
     public void submit(PasswordResetRequest request) {
@@ -43,6 +45,13 @@ public class PasswordResetRequestService {
         }
 
         List<User> recipients = findRecipients(target);
+        if (recipients.isEmpty()) {
+            return;
+        }
+
+        // Немедленно завершаем существующие сессии после регистрации заявки.
+        refreshTokenService.revokeAllForUser(target.getId());
+
         for (User recipient : recipients) {
             notificationService.create(
                     recipient,

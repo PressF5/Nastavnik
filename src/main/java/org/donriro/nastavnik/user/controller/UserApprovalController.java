@@ -53,7 +53,10 @@ public class UserApprovalController {
 
         return userApprovalService
                 .getUsers(principal.getUser().getId(), role, status, blocked, search, passwordResetRequestsOnly, pageable)
-                .map(RegistrationResponse::from);
+                .map(user -> RegistrationResponse.from(
+                        user,
+                        userApprovalService.hasActivePasswordResetRequest(user.getId())
+                ));
     }
 
     @PatchMapping("/{id}/approve")
