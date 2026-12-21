@@ -14,5 +14,5 @@ public interface RegionRepository extends JpaRepository<Region, Long> {
     Optional<Region> findByCode(Integer code);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Region> findFirstByOrderByIdAscForUpdate();
+    Optional<Region> findFirstByOrderByIdAsc();
 }
