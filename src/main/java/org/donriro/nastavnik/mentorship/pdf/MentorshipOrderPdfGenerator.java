@@ -37,8 +37,8 @@ public class MentorshipOrderPdfGenerator {
 
             writer.centered("ОФИЦИАЛЬНЫЙ БЛАНК", 9, 28);
             writer.centered("ПРИКАЗ", 16, 54);
-            writer.text("____________", LEFT, 72, 10);
-            writer.text("№ ____________", PAGE_WIDTH - RIGHT - 95, 72, 10);
+            writer.text("____________", LEFT, writer.getY() - 10, 10);
+            writer.text("№ ____________", PAGE_WIDTH - RIGHT - 95, writer.getY() - 10, 10);
             writer.gap(25);
 
             writer.paragraph("О формировании наставнических пар в " + organizationName, 11, 0, 7);
