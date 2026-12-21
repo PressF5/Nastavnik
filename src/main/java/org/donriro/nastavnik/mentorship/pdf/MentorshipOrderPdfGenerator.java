@@ -44,7 +44,7 @@ public class MentorshipOrderPdfGenerator {
             writer.paragraph("О формировании наставнических пар в " + organizationName, 11, 0, 7);
             writer.paragraph("Во исполнение Положения о региональной системе (целевой модели) наставничества педагогических работников образовательных организаций Донецкой Народной Республики, утвержденной приказом ГБО ДПО «ДОНРИРО» от 21.10.2024 г. № 129, в соответствии с Дорожной картой реализации целевой модели наставничества в " + organizationName + " на " + startYear + "-" + endYear + " учебный год, утвержденной приказом от _______________.", 9.5f, 18, 8);
 
-            writer.centered("ПРИКАЗЫВАЮ:", 10, 5);
+            writer.centeredLine("ПРИКАЗЫВАЮ:", 10);
             writer.paragraph("1. Сформировать следующие наставнические пары:", 10, 0, 5);
 
             writer.table(pairs);
@@ -131,6 +131,12 @@ public class MentorshipOrderPdfGenerator {
             stream.newLineAtOffset(x, top);
             stream.showText(value);
             stream.endText();
+        }
+
+        private void centeredLine(String value, float size) throws IOException {
+            float width = font.getStringWidth(value) / 1000 * size;
+            text(value, Math.max(LEFT, (PAGE_WIDTH - width) / 2), y - size, size);
+            y -= size + 5;
         }
 
         private List<String> wrap(String value, float maxWidth, float size) throws IOException {
