@@ -207,7 +207,7 @@ public class UserApprovalService {
 
             if (passwordResetRequestsOnly) {
                 List<Long> requestUserIds = notificationRepository
-                        .findAllByRecipient_IdAndTypeAndReadAtIsNull(actorId, NotificationType.PASSWORD_RESET_REQUEST)
+                        .findAllByRecipient_IdAndTypeAndRelatedEntityType(actorId, NotificationType.PASSWORD_RESET_REQUEST, "PASSWORD_RESET_REQUEST")
                         .stream()
                         .filter(notification -> notification.getActor() != null)
                         .map(notification -> notification.getActor().getId())
@@ -351,8 +351,8 @@ public class UserApprovalService {
         auditLog.setSource(AuditSource.USER);
 
         userAuditLogRepository.save(auditLog);
-        notificationRepository.closePasswordResetRequest(
-                target.getId(), actor.getId(), NotificationType.PASSWORD_RESET_REQUEST, java.time.Instant.now());
+        notificationRepository.deleteByActor_IdAndRecipient_IdAndTypeAndRelatedEntityType(
+                target.getId(), actor.getId(), NotificationType.PASSWORD_RESET_REQUEST, "PASSWORD_RESET_REQUEST");
     }
 
     /**
