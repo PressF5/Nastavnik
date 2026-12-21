@@ -241,10 +241,18 @@ public class UserApprovalService {
                             actor.getRegion().getId()
                     ));
 
-                    predicates.add(root.get("role").get("code").in(
-                            RoleCode.MSU_ADMIN,
-                            RoleCode.OO_ADMIN
-                    ));
+                    if (passwordResetRequestsOnly) {
+                        predicates.add(root.get("role").get("code").in(
+                                RoleCode.REGION_ADMIN,
+                                RoleCode.MSU_ADMIN,
+                                RoleCode.OO_ADMIN
+                        ));
+                    } else {
+                        predicates.add(root.get("role").get("code").in(
+                                RoleCode.MSU_ADMIN,
+                                RoleCode.OO_ADMIN
+                        ));
+                    }
                 }
 
                 case MSU_ADMIN -> {
@@ -433,7 +441,8 @@ public class UserApprovalService {
 
         return switch (actorRole) {
             case REGION_ADMIN ->
-                    (targetRole == RoleCode.MSU_ADMIN
+                    (targetRole == RoleCode.REGION_ADMIN
+                            || targetRole == RoleCode.MSU_ADMIN
                             || targetRole == RoleCode.OO_ADMIN)
                             && sameRegion(actor, target);
 
