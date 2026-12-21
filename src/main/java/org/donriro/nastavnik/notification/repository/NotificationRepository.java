@@ -50,23 +50,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @EntityGraph(attributePaths = "actor")
     Page<Notification> findAllByRecipient_IdAndReadAtIsNullOrderByCreatedAtDesc(Long recipientId, Pageable pageable);
 
-    List<Notification> findAllByRecipient_IdAndTypeAndReadAtIsNull(Long recipientId, NotificationType type);
+    List<Notification> findAllByRecipient_IdAndTypeAndRelatedEntityType(Long recipientId, NotificationType type, String relatedEntityType);
 
-    boolean existsByActor_IdAndTypeAndReadAtIsNull(Long actorId, NotificationType type);
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            update Notification n
-            set n.readAt = :readAt
-            where n.actor.id = :actorId
-              and n.recipient.id = :recipientId
-              and n.type = :type
-              and n.readAt is null
-            """)
-    int closePasswordResetRequest(
-            @Param("actorId") Long actorId,
-            @Param("recipientId") Long recipientId,
-            @Param("type") NotificationType type,
-            @Param("readAt") Instant readAt
+    boolean existsByActor_IdAndTypeAndRelatedEntityType(Long actorId, NotificationType type, String relatedEntityType);
+    int deleteByActor_IdAndRecipient_IdAndTypeAndRelatedEntityType(
+            Long actorId, Long recipientId, NotificationType type, String relatedEntityType
     );
 
 }
