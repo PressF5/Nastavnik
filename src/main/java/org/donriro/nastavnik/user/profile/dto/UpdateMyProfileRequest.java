@@ -28,6 +28,9 @@ public record UpdateMyProfileRequest(
         @NotBlank
         @Email
         @Size(max = 250)
-        String email
+        String email,
+
+        @Size(max = 150)
+        String position
 ) {
 }
