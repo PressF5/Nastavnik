@@ -64,7 +64,8 @@ public class SecurityConfig {
                                 "/api/bootstrap/region-admin",
                                 "/api/registration",
                                 "/api/registration/msus",
-                                "/api/registration/msus/*/educational-organizations")
+                                "/api/registration/msus/*/educational-organizations",
+                                "/api/password-reset-requests")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
