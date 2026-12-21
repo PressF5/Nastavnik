@@ -360,7 +360,7 @@ public class UserApprovalService {
         predicates.add(cb.or(
                 cb.and(
                         cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
-                        cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
+                        root.get("accountStatus").in(AccountStatus.PENDING, AccountStatus.ACCEPTED)
                 ),
                 root.get("role").get("code").in(MSU_ADMIN, OO_ADMIN)
         ));
@@ -530,7 +530,9 @@ public class UserApprovalService {
 
         return switch (actorRole) {
             case REGION_ADMIN -> sameRegion(actor, target)
-                    && (targetRole == MSU_ADMIN || targetRole == OO_ADMIN);
+                    && (targetRole == RoleCode.REGION_ADMIN
+                    || targetRole == MSU_ADMIN
+                    || targetRole == OO_ADMIN);
             case MSU_ADMIN -> sameMsu(actor, target)
                     && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
             case OO_ADMIN -> sameOrganization(actor, target)
@@ -603,9 +605,9 @@ public class UserApprovalService {
     }
 
     /**
-     * Полномочия на блокировку и разблокировку намеренно уже, чем
-     * полномочия на подтверждение заявок: региональный администратор
-     * не управляет аккаунтами других региональных администраторов.
+     * Региональный администратор может блокировать и разблокировать
+     * аккаунты других региональных администраторов своего региона,
+     * а также администраторов МСУ и ОО.
      */
     private boolean hasManagementScope(User actor, User target) {
         RoleCode actorRole = roleOf(actor);
@@ -617,7 +619,9 @@ public class UserApprovalService {
 
         return switch (actorRole) {
             case REGION_ADMIN -> sameRegion(actor, target)
-                    && (targetRole == MSU_ADMIN || targetRole == OO_ADMIN);
+                    && (targetRole == RoleCode.REGION_ADMIN
+                    || targetRole == MSU_ADMIN
+                    || targetRole == OO_ADMIN);
             case MSU_ADMIN -> sameMsu(actor, target)
                     && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
             case OO_ADMIN -> sameOrganization(actor, target)
