@@ -68,7 +68,7 @@ public class RegistrationService {
             Role role
     ) {
         Region region = regionRepository
-                .findFirstByOrderByIdAscForUpdate()
+                .findFirstByOrderByIdAsc()
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.CONFLICT,
                         "Регион ещё не создан. Обратитесь к первому региональному администратору."
