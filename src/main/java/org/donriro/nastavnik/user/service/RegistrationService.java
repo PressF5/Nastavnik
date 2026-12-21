@@ -49,55 +49,28 @@ public class RegistrationService {
         checkEmailUniqueness(normalizedEmail);
 
         return switch (roleCode) {
-            case REGION_ADMIN ->
-                    registerRegionAdmin(request, normalizedEmail, role);
-            case MSU_ADMIN ->
-                    registerMsuAdmin(request, normalizedEmail, role);
-            case OO_ADMIN ->
-                    registerOoAdmin(request, normalizedEmail, role);
-            case MENTOR ->
-                    registerMentor(request, normalizedEmail, role);
-            case MENTEE ->
-                    registerMentee(request, normalizedEmail, role);
+            case REGION_ADMIN -> registerRegionAdmin(request, normalizedEmail, role);
+            case MSU_ADMIN -> registerMsuAdmin(request, normalizedEmail, role);
+            case OO_ADMIN -> registerOoAdmin(request, normalizedEmail, role);
+            case MENTOR -> registerMentor(request, normalizedEmail, role);
+            case MENTEE -> registerMentee(request, normalizedEmail, role);
         };
     }
 
-    private User registerRegionAdmin(
-            RegistrationRequest request,
-            String email,
-            Role role
-    ) {
-        Region region = regionRepository
-                .findFirstByOrderByIdAsc()
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Регион ещё не создан. Обратитесь к первому региональному администратору."
-                ));
+    private User registerRegionAdmin(RegistrationRequest request, String email, Role role) {
+        Region region = regionRepository.findFirstByOrderByIdAsc()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Регион ещё не создан. Обратитесь к первому региональному администратору."));
 
-        long currentCount = userRepository
-                .countByRegion_IdAndRole_CodeAndAccountStatusIn(
-                        region.getId(),
-                        RoleCode.REGION_ADMIN,
-                        ACTIVE_ADMIN_STATUSES
-                );
+        long currentCount = userRepository.countByRegion_IdAndRole_CodeAndAccountStatusIn(
+                region.getId(), RoleCode.REGION_ADMIN, ACTIVE_ADMIN_STATUSES);
 
         if (currentCount >= 3) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "В регионе уже зарегистрированы три региональных администратора."
-            );
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "В регионе уже зарегистрированы три региональных администратора.");
         }
 
-        User user = buildUser(
-                request,
-                email,
-                role,
-                region,
-                null,
-                null
-        );
-
-        return userRepository.save(user);
+        return userRepository.save(buildUser(request, email, role, region, null, null));
     }
 
     private void checkRegionInitialized() {
@@ -110,43 +83,33 @@ public class RegistrationService {
         Msu msu = msuRepository.findByIdForUpdate(request.msuId())
                 .orElseThrow(() -> new MsuNotFoundException("МСУ не найдено: " + request.msuId()));
         checkMsuAdminUniqueness(msu);
-        User user = buildUser(request, email, role, msu.getRegion(), msu, null);
-
-        return userRepository.save(user);
+        return userRepository.save(buildUser(request, email, role, msu.getRegion(), msu, null));
     }
 
     private User registerOoAdmin(RegistrationRequest request, String email, Role role) {
         EducationalOrganization organization = educationalOrganizationRepository
-                        .findByIdAndMsuIdForUpdate(request.educationalOrganizationId(), request.msuId())
-                        .orElseThrow(() -> new EducationalOrganizationNotFoundException("Образовательная организация не найдена или не принадлежит указанному МСУ."));
+                .findByIdAndMsuIdForUpdate(request.educationalOrganizationId(), request.msuId())
+                .orElseThrow(() -> new EducationalOrganizationNotFoundException(
+                        "Образовательная организация не найдена или не принадлежит указанному МСУ."));
         checkOoAdminUniqueness(organization);
         Msu msu = organization.getMsu();
-        User user = buildUser(request, email, role, msu.getRegion(), msu, organization);
-
-        return userRepository.save(user);
+        return userRepository.save(buildUser(request, email, role, msu.getRegion(), msu, organization));
     }
 
     private User registerMentor(RegistrationRequest request, String email, Role role) {
-        EducationalOrganization educationalOrganization = getEducationalOrganization(request.educationalOrganizationId(), request.msuId());
-        Msu msu = educationalOrganization.getMsu();
-        Region region = msu.getRegion();
-
-        User user = buildUser(request, email, role, region, msu, educationalOrganization);
-
-        return userRepository.save(user);
+        EducationalOrganization organization = getEducationalOrganization(request.educationalOrganizationId(), request.msuId());
+        Msu msu = organization.getMsu();
+        return userRepository.save(buildUser(request, email, role, msu.getRegion(), msu, organization));
     }
 
     private User registerMentee(RegistrationRequest request, String email, Role role) {
-        EducationalOrganization educationalOrganization = getEducationalOrganization(request.educationalOrganizationId(), request.msuId());
-        Msu msu = educationalOrganization.getMsu();
-        Region region = msu.getRegion();
-
-        User user = buildUser(request, email, role, region, msu, educationalOrganization);
-
-        return userRepository.save(user);
+        EducationalOrganization organization = getEducationalOrganization(request.educationalOrganizationId(), request.msuId());
+        Msu msu = organization.getMsu();
+        return userRepository.save(buildUser(request, email, role, msu.getRegion(), msu, organization));
     }
 
-    private User buildUser(RegistrationRequest request, String email, Role role, Region region, Msu msu, EducationalOrganization educationalOrganization) {
+    private User buildUser(RegistrationRequest request, String email, Role role, Region region, Msu msu,
+                           EducationalOrganization educationalOrganization) {
         User user = new User();
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
@@ -158,6 +121,11 @@ public class RegistrationService {
             user.setMiddleName(middleName.trim());
         }
 
+        String position = request.position();
+        if (position != null && !position.isBlank()) {
+            user.setPosition(position.trim());
+        }
+
         user.setBirthDate(request.birthDate());
         user.setRegion(region);
         user.setMsu(msu);
@@ -165,7 +133,6 @@ public class RegistrationService {
         user.setRole(role);
         user.setAccountStatus(AccountStatus.PENDING);
         user.setBlocked(false);
-
         return user;
     }
 
@@ -176,20 +143,20 @@ public class RegistrationService {
     }
 
     private void checkMsuAdminUniqueness(Msu msu) {
-        boolean exists = userRepository
-                .existsByRoleCodeAndMsuIdAndAccountStatusIn(RoleCode.MSU_ADMIN, msu.getId(), ACTIVE_ADMIN_STATUSES);
-
+        boolean exists = userRepository.existsByRoleCodeAndMsuIdAndAccountStatusIn(
+                RoleCode.MSU_ADMIN, msu.getId(), ACTIVE_ADMIN_STATUSES);
         if (exists) {
-            throw new AdministratorAlreadyExistsException("Для данного МСУ уже существует заявка администратора в статусе PENDING или ACCEPTED.");
+            throw new AdministratorAlreadyExistsException(
+                    "Для данного МСУ уже существует заявка администратора в статусе PENDING или ACCEPTED.");
         }
     }
 
-    private void checkOoAdminUniqueness(EducationalOrganization educationalOrganization) {
-        boolean exists = userRepository
-                .existsByRoleCodeAndEducationalOrganizationIdAndAccountStatusIn(RoleCode.OO_ADMIN, educationalOrganization.getId(), ACTIVE_ADMIN_STATUSES);
-
+    private void checkOoAdminUniqueness(EducationalOrganization organization) {
+        boolean exists = userRepository.existsByRoleCodeAndEducationalOrganizationIdAndAccountStatusIn(
+                RoleCode.OO_ADMIN, organization.getId(), ACTIVE_ADMIN_STATUSES);
         if (exists) {
-            throw new AdministratorAlreadyExistsException("Для данной образовательной организации уже существует заявка администратора в статусе PENDING или ACCEPTED.");
+            throw new AdministratorAlreadyExistsException(
+                    "Для данной образовательной организации уже существует заявка администратора в статусе PENDING или ACCEPTED.");
         }
     }
 
@@ -204,14 +171,14 @@ public class RegistrationService {
     }
 
     private EducationalOrganization getEducationalOrganization(Long educationalOrganizationId, Long msuId) {
-        EducationalOrganization educationalOrganization = educationalOrganizationRepository
-                        .findById(educationalOrganizationId)
-                        .orElseThrow(() -> new EducationalOrganizationNotFoundException("Образовательная организация не найдена: " + educationalOrganizationId));
+        EducationalOrganization organization = educationalOrganizationRepository.findById(educationalOrganizationId)
+                .orElseThrow(() -> new EducationalOrganizationNotFoundException(
+                        "Образовательная организация не найдена: " + educationalOrganizationId));
 
-        if (!educationalOrganization.getMsu().getId().equals(msuId)) {
+        if (!organization.getMsu().getId().equals(msuId)) {
             throw new InvalidRegistrationScopeException("Образовательная организация не принадлежит указанному МСУ.");
         }
-        return educationalOrganization;
+        return organization;
     }
 
     private String normalizeEmail(String email) {
