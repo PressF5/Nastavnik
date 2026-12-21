@@ -247,6 +247,12 @@ public class UserApprovalService {
                                 RoleCode.MSU_ADMIN,
                                 RoleCode.OO_ADMIN
                         ));
+                    } else if (status == AccountStatus.PENDING && isFirstRegionAdmin(actor)) {
+                        predicates.add(root.get("role").get("code").in(
+                                RoleCode.REGION_ADMIN,
+                                RoleCode.MSU_ADMIN,
+                                RoleCode.OO_ADMIN
+                        ));
                     } else {
                         predicates.add(root.get("role").get("code").in(
                                 RoleCode.MSU_ADMIN,
