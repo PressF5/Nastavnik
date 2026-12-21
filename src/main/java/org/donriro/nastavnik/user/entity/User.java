@@ -38,7 +38,7 @@ public class User extends BaseEntity {
     @Column(name = "middle_name", length = 100)
     private String middleName;
 
-    @Column(name = "position", length = 150)
+    @Column(name = "job_title", length = 150)
     private String position;
 
     @Column(name = "birth_date", nullable = false)
