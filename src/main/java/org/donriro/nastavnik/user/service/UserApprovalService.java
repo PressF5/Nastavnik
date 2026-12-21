@@ -248,6 +248,21 @@ public class UserApprovalService {
                                 RoleCode.OO_ADMIN
                         ));
                     } else {
+                        // Любой администратор региона видит ожидающие подтверждения
+                        // заявки других региональных администраторов своего региона.
+                        // Подтверждённые региональные администраторы не попадают
+                        // в обычный список пользователей.
+                        predicates.add(cb.or(
+                                cb.and(
+                                        cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
+                                        cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
+                                ),
+                                root.get("role").get("code").in(
+                                        RoleCode.MSU_ADMIN,
+                                        RoleCode.OO_ADMIN
+                                )
+                        ));
+                    }
                         predicates.add(root.get("role").get("code").in(
                                 RoleCode.MSU_ADMIN,
                                 RoleCode.OO_ADMIN
@@ -640,7 +655,9 @@ public class UserApprovalService {
                 }
 
                 if (targetRole == RoleCode.REGION_ADMIN) {
-                    yield isFirstRegionAdmin(actor);
+                    // Любой действующий администратор этого же региона
+                    // может подтвердить или отклонить заявку другого регионального администратора.
+                    yield !actor.getId().equals(target.getId());
                 }
 
                 yield targetRole == RoleCode.MSU_ADMIN
@@ -657,20 +674,6 @@ public class UserApprovalService {
             case OO_ADMIN -> targetRole == RoleCode.MENTEE && sameOrganization(actor, target);
             default -> false;
         };
-    }
-
-    private boolean isFirstRegionAdmin(User actor) {
-        if (actor.getRegion() == null) {
-            return false;
-        }
-
-        return userRepository
-                .findFirstByRegion_IdAndRole_CodeOrderByIdAsc(
-                        actor.getRegion().getId(),
-                        RoleCode.REGION_ADMIN
-                )
-                .map(firstAdmin -> firstAdmin.getId().equals(actor.getId()))
-                .orElse(false);
     }
 
     private boolean hasManagementScope(User actor, User target) {
