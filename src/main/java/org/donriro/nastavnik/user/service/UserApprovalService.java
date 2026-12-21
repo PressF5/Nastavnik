@@ -215,7 +215,7 @@ public class UserApprovalService {
 
             addSearchPredicate(root, cb, predicates, search);
             addOptionalFilters(root, cb, predicates, role, status, blocked);
-            addAdministratorScope(root, cb, predicates, actor, actorRole);
+            addAdministratorScope(root, cb, predicates, actor, actorRole, passwordResetRequestsOnly);
 
             if (passwordResetRequestsOnly) {
                 predicates.add(passwordResetUserIds.isEmpty()
@@ -330,10 +330,11 @@ public class UserApprovalService {
             jakarta.persistence.criteria.CriteriaBuilder cb,
             List<Predicate> predicates,
             User actor,
-            RoleCode actorRole
+            RoleCode actorRole,
+            boolean passwordResetRequestsOnly
     ) {
         switch (actorRole) {
-            case REGION_ADMIN -> addRegionAdministratorScope(root, cb, predicates, actor);
+            case REGION_ADMIN -> addRegionAdministratorScope(root, cb, predicates, actor, passwordResetRequestsOnly);
             case MSU_ADMIN -> addMsuAdministratorScope(root, cb, predicates, actor);
             case OO_ADMIN -> addOrganizationAdministratorScope(root, cb, predicates, actor);
             default -> throw new AccessDeniedException(
@@ -346,12 +347,16 @@ public class UserApprovalService {
             jakarta.persistence.criteria.Root<User> root,
             jakarta.persistence.criteria.CriteriaBuilder cb,
             List<Predicate> predicates,
-            User actor
+            User actor,
+            boolean passwordResetRequestsOnly
     ) {
         predicates.add(cb.equal(root.get("region").get("id"), actor.getRegion().getId()));
 
-        // В обычном списке региональный администратор видит администраторов
-        // МСУ и ОО, а также PENDING-заявки других региональных администраторов.
+        if (passwordResetRequestsOnly) {
+            predicates.add(root.get("role").get("code").in(RoleCode.REGION_ADMIN, MSU_ADMIN, OO_ADMIN));
+            return;
+        }
+
         predicates.add(cb.or(
                 cb.and(
                         cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
