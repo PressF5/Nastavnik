@@ -53,8 +53,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     List<Notification> findAllByRecipient_IdAndTypeAndRelatedEntityType(Long recipientId, NotificationType type, String relatedEntityType);
 
     boolean existsByActor_IdAndTypeAndRelatedEntityType(Long actorId, NotificationType type, String relatedEntityType);
-    int deleteByActor_IdAndRecipient_IdAndTypeAndRelatedEntityType(
-            Long actorId, Long recipientId, NotificationType type, String relatedEntityType
-    );
+    int deleteByActor_IdAndTypeAndRelatedEntityType(Long actorId, NotificationType type, String relatedEntityType);
 
 }
