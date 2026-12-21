@@ -4,6 +4,8 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.mentorship.service.MentorParticipationService;
+import org.donriro.nastavnik.notification.repository.NotificationRepository;
+import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.profile.value.dto.ProfileValueResponse;
 import org.donriro.nastavnik.profile.value.service.ProfileValueService;
 import org.donriro.nastavnik.security.service.RefreshTokenService;
@@ -43,6 +45,7 @@ public class UserApprovalService {
     private final UserAuditLogRepository userAuditLogRepository;
     private final ProfileValueService profileValueService;
     private final MentorParticipationService mentorParticipationService;
+    private final NotificationRepository notificationRepository;
 
     public List<User> getPendingUsers(Long actorId) {
         User actor = getUser(actorId);
@@ -114,6 +117,7 @@ public class UserApprovalService {
             AccountStatus status,
             Boolean blocked,
             String search,
+            boolean passwordResetRequestsOnly,
             Pageable pageable
     ) {
         User actor = userRepository.findByIdWithOrganizationContext(actorId)
@@ -199,6 +203,19 @@ public class UserApprovalService {
                         cb.like(lastNameFirstName, pattern, '\\'),
                         cb.like(firstNameLastName, pattern, '\\')
                 ));
+            }
+
+            if (passwordResetRequestsOnly) {
+                List<Long> requestUserIds = notificationRepository
+                        .findAllByRecipient_IdAndTypeAndReadAtIsNull(actorId, NotificationType.PASSWORD_RESET_REQUEST)
+                        .stream()
+                        .filter(notification -> notification.getActor() != null)
+                        .map(notification -> notification.getActor().getId())
+                        .distinct()
+                        .toList();
+                predicates.add(requestUserIds.isEmpty()
+                        ? cb.disjunction()
+                        : root.get("id").in(requestUserIds));
             }
 
             // Фильтр по роли.
@@ -334,6 +351,8 @@ public class UserApprovalService {
         auditLog.setSource(AuditSource.USER);
 
         userAuditLogRepository.save(auditLog);
+        notificationRepository.closePasswordResetRequest(
+                target.getId(), actor.getId(), NotificationType.PASSWORD_RESET_REQUEST, java.time.Instant.now());
     }
 
     /**
