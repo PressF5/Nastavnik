@@ -30,7 +30,7 @@ public class MentorshipOrderPdfGenerator {
                            String curatorPosition, String curatorName, List<Mentorship> pairs) {
         try (PDDocument document = new PDDocument();
              ByteArrayOutputStream output = new ByteArrayOutputStream();
-             InputStream fontInput = new ClassPathResource("fonts/NotoSans-Regular.ttf").getInputStream()) {
+             InputStream fontInput = new ClassPathResource("fonts/NotoSerif-Regular.ttf").getInputStream()) {
 
             PDType0Font font = PDType0Font.load(document, fontInput);
             Writer writer = new Writer(document, font);
