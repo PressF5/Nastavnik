@@ -42,7 +42,7 @@ public class MentorshipOrderPdfGenerator {
             writer.gap(25);
 
             writer.paragraph("О формировании наставнических пар в " + organizationName, 11, 0, 7);
-            writer.paragraph("Во исполнение Положения о региональной системе (целевой модели) наставничества педагогических работников образовательных организаций Донецкой Народной Республики, утвержденной приказом ГБО ДПО «ДОНРИРО» от 21.10.2024 г. № 129, в соответствии с Дорожной картой реализации целевой модели наставничества в " + organizationName + " на " + startYear + "-" + endYear + " учебный год, утвержденной приказом от _______________.", 9.5f, 18, 8);
+            writer.paragraphWithFirstLineIndent("Во исполнение Положения о региональной системе (целевой модели) наставничества педагогических работников образовательных организаций Донецкой Народной Республики, утвержденной приказом ГБО ДПО «ДОНРИРО» от 21.10.2024 г. № 129, в соответствии с Дорожной картой реализации целевой модели наставничества в " + organizationName + " на " + startYear + "-" + endYear + " учебный год, утвержденной приказом от _______________.", 9.5f, 24, 8);
 
             writer.centeredLine("ПРИКАЗЫВАЮ:", 10);
             writer.paragraph("1. Сформировать следующие наставнические пары:", 10, 0, 5);
@@ -50,6 +50,7 @@ public class MentorshipOrderPdfGenerator {
             writer.table(pairs);
 
             writer.paragraph("2. Наставническим парам разработать индивидуальные программы наставляемых (далее ИПН).", 9.5f, 0, 3);
+            writer.gap(12);
             writer.text("Срок: до _______________", PAGE_WIDTH - RIGHT - 150, writer.getY() - 2, 9.5f);
             writer.gap(9);
 
@@ -137,6 +138,22 @@ public class MentorshipOrderPdfGenerator {
             float width = font.getStringWidth(value) / 1000 * size;
             text(value, Math.max(LEFT, (PAGE_WIDTH - width) / 2), y - size, size);
             y -= size + 5;
+        }
+
+        private void paragraphWithFirstLineIndent(String value, float size, float firstLineIndent,
+                                                   float after) throws IOException {
+            List<String> lines = wrap(value, CONTENT_WIDTH, size);
+            float lineHeight = size + 4;
+            if (y - lines.size() * lineHeight < BOTTOM) newPage();
+
+            boolean firstLine = true;
+            for (String line : lines) {
+                float indent = firstLine ? firstLineIndent : 0;
+                text(line, LEFT + indent, y - size, size);
+                y -= lineHeight;
+                firstLine = false;
+            }
+            y -= after;
         }
 
         private List<String> wrap(String value, float maxWidth, float size) throws IOException {
