@@ -37,8 +37,8 @@ public class PasswordResetRequestService {
                         && sameNullable(user.getMiddleName(), request.middleName()))
                 .orElse(null);
 
-        if (target == null || notificationRepository.existsByActor_IdAndTypeAndReadAtIsNull(
-                target.getId(), NotificationType.PASSWORD_RESET_REQUEST)) {
+        if (target == null || notificationRepository.existsByActor_IdAndTypeAndRelatedEntityType(
+                target.getId(), NotificationType.PASSWORD_RESET_REQUEST, "PASSWORD_RESET_REQUEST")) {
             return;
         }
 
