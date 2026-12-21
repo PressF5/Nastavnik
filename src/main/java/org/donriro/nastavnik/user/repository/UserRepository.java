@@ -155,6 +155,10 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
             List<AccountStatus> statuses
     );
 
+    List<User> findAllByRole_CodeAndEducationalOrganization_IdAndAccountStatusAndBlockedFalse(RoleCode roleCode, Long organizationId, AccountStatus status);
+    List<User> findAllByRole_CodeAndMsu_IdAndAccountStatusAndBlockedFalse(RoleCode roleCode, Long msuId, AccountStatus status);
+    List<User> findAllByRole_CodeAndRegion_IdAndAccountStatusAndBlockedFalse(RoleCode roleCode, Long regionId, AccountStatus status);
+
     Optional<User> findFirstByRegion_IdAndRole_CodeOrderByIdAsc(
             Long regionId,
             RoleCode roleCode
