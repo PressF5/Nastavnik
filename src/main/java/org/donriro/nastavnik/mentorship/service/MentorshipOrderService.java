@@ -10,6 +10,7 @@ import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.entity.User;
 import org.donriro.nastavnik.user.role.RoleCode;
+import org.donriro.nastavnik.user.repository.UserRepository;
 import org.donriro.nastavnik.user.status.AccountStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -32,6 +33,7 @@ public class MentorshipOrderService {
     private final AcademicYearRepository academicYearRepository;
     private final MentorshipRepository mentorshipRepository;
     private final MentorshipOrderPdfGenerator pdfGenerator;
+    private final UserRepository userRepository;
 
     public byte[] generateOrder(Long academicYearId) {
         User admin = getCurrentUser();
@@ -86,7 +88,8 @@ public class MentorshipOrderService {
         if (authentication == null || !(authentication.getPrincipal() instanceof CustomUserDetails details)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Необходимо авторизоваться.");
         }
-        return details.getUser();
+        return userRepository.findById(details.getUser().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден."));
     }
 
     private String fullName(User user) {
