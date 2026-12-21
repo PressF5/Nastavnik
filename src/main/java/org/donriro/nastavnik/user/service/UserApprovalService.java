@@ -213,6 +213,9 @@ public class UserApprovalService {
         Specification<User> specification = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
+            // Администратор не должен видеть собственную учётную запись в списке пользователей.
+            predicates.add(cb.notEqual(root.get("id"), actor.getId()));
+
             addSearchPredicate(root, cb, predicates, search);
             addOptionalFilters(root, cb, predicates, role, status, blocked);
             addAdministratorScope(root, cb, predicates, actor, actorRole, passwordResetRequestsOnly);
