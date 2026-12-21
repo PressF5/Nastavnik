@@ -152,3 +152,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/050-remove-msu-and-oo-codes.sql
+
+  - include:
+      file: db/changelog/051-allow-multiple-region-admins.sql
