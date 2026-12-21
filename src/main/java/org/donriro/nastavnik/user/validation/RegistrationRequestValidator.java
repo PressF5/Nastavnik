@@ -18,7 +18,6 @@ public class RegistrationRequestValidator implements ConstraintValidator<ValidRe
 
     private final EducationalOrganizationRepository educationalOrganizationRepository;
 
-    private static final String REGION_CODE_FIELD_NAME = "regionCode";
     private static final int MAX_MENTEE_AGE = 35;
     private static final String EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME = "educationalOrganizationId";
     private static final String MSU_ID_FIELD_NAME = "msuId";
@@ -50,15 +49,6 @@ public class RegistrationRequestValidator implements ConstraintValidator<ValidRe
             ConstraintValidatorContext context
     ) {
         boolean valid = true;
-
-        if (request.regionCode() == null) {
-            addViolation(
-                    context,
-                    REGION_CODE_FIELD_NAME,
-                    "Для REGION_ADMIN необходимо указать код региона."
-            );
-            valid = false;
-        }
 
         if (request.msuId() != null) {
             addViolation(
