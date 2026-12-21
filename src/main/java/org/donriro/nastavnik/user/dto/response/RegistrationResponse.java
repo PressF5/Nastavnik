@@ -18,7 +18,11 @@ public record RegistrationResponse(
         boolean hasPasswordResetRequest
 ) {
 
-    public static RegistrationResponse from(User user) {\n        return from(user, false);\n    }\n\n    public static RegistrationResponse from(User user, boolean hasPasswordResetRequest) {
+    public static RegistrationResponse from(User user) {
+        return from(user, false);
+    }
+
+    public static RegistrationResponse from(User user, boolean hasPasswordResetRequest) {
         String educationalOrganizationName = user.getEducationalOrganization() != null
                 ? user.getEducationalOrganization().getName()
                 : null;
