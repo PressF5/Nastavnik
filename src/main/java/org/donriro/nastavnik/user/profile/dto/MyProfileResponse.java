@@ -13,6 +13,7 @@ public record MyProfileResponse(
         String lastName,
         String middleName,
         LocalDate birthDate,
+        String position,
         RoleCode role,
         AccountStatus accountStatus
 ) {
@@ -24,6 +25,7 @@ public record MyProfileResponse(
                 user.getLastName(),
                 user.getMiddleName(),
                 user.getBirthDate(),
+                user.getPosition(),
                 user.getRole().getCode(),
                 user.getAccountStatus()
         );
