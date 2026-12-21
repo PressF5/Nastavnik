@@ -259,6 +259,14 @@ public class UserApprovalService {
         }
     }
 
+    public boolean hasActivePasswordResetRequest(Long userId) {
+        return notificationRepository.existsByActor_IdAndTypeAndRelatedEntityType(
+                userId,
+                NotificationType.PASSWORD_RESET_REQUEST,
+                PASSWORD_RESET_REQUEST_ENTITY
+        );
+    }
+
     private List<Long> findPasswordResetRequestUserIds(Long administratorId) {
         return notificationRepository
                 .findAllByRecipient_IdAndTypeAndRelatedEntityType(
