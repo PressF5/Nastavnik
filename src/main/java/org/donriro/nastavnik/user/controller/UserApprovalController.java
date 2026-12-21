@@ -35,6 +35,7 @@ public class UserApprovalController {
             @RequestParam(required = false) AccountStatus status,
             @RequestParam(required = false) Boolean blocked,
             @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "false") boolean passwordResetRequestsOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             Authentication authentication) {
@@ -51,7 +52,7 @@ public class UserApprovalController {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
 
         return userApprovalService
-                .getUsers(principal.getUser().getId(), role, status, blocked, search, pageable)
+                .getUsers(principal.getUser().getId(), role, status, blocked, search, passwordResetRequestsOnly, pageable)
                 .map(RegistrationResponse::from);
     }
 
