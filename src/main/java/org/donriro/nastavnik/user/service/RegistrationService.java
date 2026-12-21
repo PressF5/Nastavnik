@@ -68,10 +68,10 @@ public class RegistrationService {
             Role role
     ) {
         Region region = regionRepository
-                .findByCodeForUpdate(request.regionCode())
+                .findFirstByOrderByIdAscForUpdate()
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Регион с указанным кодом не найден."
+                        HttpStatus.CONFLICT,
+                        "Регион ещё не создан. Обратитесь к первому региональному администратору."
                 ));
 
         long currentCount = userRepository
