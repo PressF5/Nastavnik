@@ -35,6 +35,9 @@ public record RegistrationRequest(
         @NotNull
         RoleCode role,
 
+        @Size(max = 150)
+        String position,
+
         @Positive
         Long msuId,
 
