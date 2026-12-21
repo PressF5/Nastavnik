@@ -40,31 +40,36 @@ import static org.donriro.nastavnik.user.role.RoleCode.OO_ADMIN;
 public class UserApprovalService {
 
     private static final String TEMPORARY_PASSWORD = "Password123!";
+    private static final String PASSWORD_RESET_REQUEST_ENTITY = "PASSWORD_RESET_REQUEST";
 
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
-
     private final UserRepository userRepository;
     private final UserAuditLogRepository userAuditLogRepository;
     private final ProfileValueService profileValueService;
     private final MentorParticipationService mentorParticipationService;
     private final NotificationRepository notificationRepository;
 
+    // -------------------------------------------------------------------------
+    // Заявки на регистрацию
+    // -------------------------------------------------------------------------
+
     public List<User> getPendingUsers(Long actorId) {
         User actor = getUser(actorId);
+
         return userRepository.findAllByAccountStatus(AccountStatus.PENDING).stream()
-                .filter(target -> canManage(actor, target))
+                .filter(target -> canApprove(actor, target))
                 .toList();
     }
 
     @Transactional
     public User approve(Long actorId, Long targetId) {
-        return changeStatus(actorId, targetId, AccountStatus.ACCEPTED);
+        return changeRegistrationStatus(actorId, targetId, AccountStatus.ACCEPTED);
     }
 
     @Transactional
     public User reject(Long actorId, Long targetId) {
-        return changeStatus(actorId, targetId, AccountStatus.REJECTED);
+        return changeRegistrationStatus(actorId, targetId, AccountStatus.REJECTED);
     }
 
     @Transactional
@@ -72,37 +77,471 @@ public class UserApprovalService {
         User actor = getUser(actorId);
         User target = getUser(targetId);
 
-        if (actor.getId().equals(target.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Нельзя восстановить собственную заявку.");
+        if (isSameUser(actor, target)) {
+            throw forbidden("Нельзя восстановить собственную заявку.");
         }
 
-        if (actor.getAccountStatus() != AccountStatus.ACCEPTED
-                || actor.isBlocked()
+        if (!isActiveAdministrator(actor)
                 || target.getAccountStatus() != AccountStatus.REJECTED
                 || !hasManagementScope(actor, target)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет прав на восстановление этой заявки.");
+            throw forbidden("У вас нет прав на восстановление этой заявки.");
         }
 
         AccountStatus oldStatus = target.getAccountStatus();
         target.setAccountStatus(AccountStatus.ACCEPTED);
 
-        User savedUser = userRepository.save(target);
-        mentorParticipationService.ensureParticipationForNotCompletedYears(savedUser);
+        User saved = userRepository.save(target);
+        mentorParticipationService.ensureParticipationForNotCompletedYears(saved);
 
-        UserAuditLog auditLog = new UserAuditLog();
-        auditLog.setUser(target);
-        auditLog.setActor(actor);
-        auditLog.setAction("APPROVAL_RESTORED");
-        auditLog.setOldAccountStatus(oldStatus);
-        auditLog.setNewAccountStatus(AccountStatus.ACCEPTED);
-        auditLog.setOldIsBlocked(target.isBlocked());
-        auditLog.setNewIsBlocked(target.isBlocked());
-        auditLog.setSource(AuditSource.USER);
+        saveAudit(
+                saved,
+                actor,
+                "APPROVAL_RESTORED",
+                oldStatus,
+                AccountStatus.ACCEPTED,
+                saved.isBlocked(),
+                saved.isBlocked()
+        );
 
-        userAuditLogRepository.save(auditLog);
-
-        return savedUser;
+        return saved;
     }
+
+    private User changeRegistrationStatus(Long actorId, Long targetId, AccountStatus newStatus) {
+        User actor = getUser(actorId);
+        User target = userRepository.findByIdForUpdate(targetId)
+                .orElseThrow(() -> notFound("Пользователь не найден: " + targetId));
+
+        if (isSameUser(actor, target)) {
+            throw forbidden("Нельзя согласовать собственную заявку.");
+        }
+
+        if (!canApprove(actor, target)) {
+            throw forbidden("У вас нет прав на обработку этой заявки.");
+        }
+
+        if (target.getAccountStatus() != AccountStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Заявка уже обработана.");
+        }
+
+        AccountStatus oldStatus = target.getAccountStatus();
+        target.setAccountStatus(newStatus);
+        User saved = userRepository.save(target);
+
+        if (newStatus == AccountStatus.ACCEPTED) {
+            mentorParticipationService.ensureParticipationForNotCompletedYears(saved);
+        }
+
+        saveAudit(
+                saved,
+                actor,
+                newStatus == AccountStatus.ACCEPTED ? "APPROVED" : "REJECTED",
+                oldStatus,
+                newStatus,
+                saved.isBlocked(),
+                saved.isBlocked()
+        );
+
+        return saved;
+    }
+
+    private boolean canApprove(User actor, User target) {
+        return isActiveAdministrator(actor)
+                && target != null
+                && target.getAccountStatus() == AccountStatus.PENDING
+                && !isSameUser(actor, target)
+                && hasApprovalScope(actor, target);
+    }
+
+    /**
+     * Правила подтверждения заявок:
+     * REGION_ADMIN -> REGION_ADMIN, MSU_ADMIN, OO_ADMIN своего региона;
+     * MSU_ADMIN -> OO_ADMIN и MENTOR своего МСУ;
+     * OO_ADMIN -> MENTEE своей организации.
+     *
+     * Любой действующий администратор региона может обработать заявку
+     * другого регионального администратора того же региона.
+     */
+    private boolean hasApprovalScope(User actor, User target) {
+        RoleCode actorRole = roleOf(actor);
+        RoleCode targetRole = roleOf(target);
+
+        if (actorRole == null || targetRole == null) {
+            return false;
+        }
+
+        return switch (actorRole) {
+            case REGION_ADMIN -> sameRegion(actor, target)
+                    && (targetRole == RoleCode.REGION_ADMIN
+                    || targetRole == MSU_ADMIN
+                    || targetRole == OO_ADMIN);
+            case MSU_ADMIN -> sameMsu(actor, target)
+                    && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
+            case OO_ADMIN -> sameOrganization(actor, target)
+                    && targetRole == RoleCode.MENTEE;
+            default -> false;
+        };
+    }
+
+    // -------------------------------------------------------------------------
+    // Список пользователей
+    // -------------------------------------------------------------------------
+
+    /**
+     * Возвращает пользователей только в пределах организационной области
+     * администратора. Ограничения доступа входят в Specification и поэтому
+     * одинаково применяются к содержимому страницы и к общему количеству.
+     */
+    public Page<User> getUsers(
+            Long actorId,
+            RoleCode role,
+            AccountStatus status,
+            Boolean blocked,
+            String search,
+            boolean passwordResetRequestsOnly,
+            Pageable pageable
+    ) {
+        User actor = getUser(actorId);
+        requireActiveAdministrator(actor);
+
+        RoleCode actorRole = roleOf(actor);
+        validateUserListScope(actor, actorRole);
+
+        List<Long> passwordResetUserIds = passwordResetRequestsOnly
+                ? findPasswordResetRequestUserIds(actorId)
+                : List.of();
+
+        Specification<User> specification = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            addSearchPredicate(root, cb, predicates, search);
+            addOptionalFilters(root, cb, predicates, role, status, blocked);
+            addAdministratorScope(root, cb, predicates, actor, actorRole, passwordResetRequestsOnly);
+
+            if (passwordResetRequestsOnly) {
+                predicates.add(passwordResetUserIds.isEmpty()
+                        ? cb.disjunction()
+                        : root.get("id").in(passwordResetUserIds));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return userRepository.findAll(specification, pageable);
+    }
+
+    private void validateUserListScope(User actor, RoleCode actorRole) {
+        if (actorRole == null) {
+            throw forbidden("Для пользователя не определена роль.");
+        }
+
+        switch (actorRole) {
+            case REGION_ADMIN -> {
+                if (actor.getRegion() == null) {
+                    throw forbidden("Для администратора не определён регион.");
+                }
+            }
+            case MSU_ADMIN -> {
+                if (actor.getMsu() == null) {
+                    throw forbidden("Для администратора не определено МСУ.");
+                }
+            }
+            case OO_ADMIN -> {
+                if (actor.getEducationalOrganization() == null) {
+                    throw forbidden("Для администратора не определена образовательная организация.");
+                }
+            }
+            default -> throw new AccessDeniedException(
+                    "Недостаточно прав для просмотра списка пользователей."
+            );
+        }
+    }
+
+    private List<Long> findPasswordResetRequestUserIds(Long administratorId) {
+        return notificationRepository
+                .findAllByRecipient_IdAndTypeAndRelatedEntityType(
+                        administratorId,
+                        NotificationType.PASSWORD_RESET_REQUEST,
+                        PASSWORD_RESET_REQUEST_ENTITY
+                )
+                .stream()
+                .filter(notification -> notification.getActor() != null)
+                .map(notification -> notification.getActor().getId())
+                .distinct()
+                .toList();
+    }
+
+    private void addSearchPredicate(
+            jakarta.persistence.criteria.Root<User> root,
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            List<Predicate> predicates,
+            String search
+    ) {
+        if (search == null || search.isBlank()) {
+            return;
+        }
+
+        String normalized = search.trim().replaceAll("\\s+", " ").toLowerCase();
+        String pattern = "%" + escapeLikePattern(normalized) + "%";
+
+        var email = cb.lower(root.get("email"));
+        var lastNameFirst = cb.lower(cb.concat(
+                cb.concat(root.get("lastName"), " "),
+                cb.concat(
+                        cb.concat(root.get("firstName"), " "),
+                        cb.coalesce(root.get("middleName"), "")
+                )
+        ));
+        var firstNameLast = cb.lower(cb.concat(
+                cb.concat(root.get("firstName"), " "),
+                cb.concat(
+                        cb.concat(root.get("lastName"), " "),
+                        cb.coalesce(root.get("middleName"), "")
+                )
+        ));
+
+        predicates.add(cb.or(
+                cb.like(email, pattern, '\\'),
+                cb.like(lastNameFirst, pattern, '\\'),
+                cb.like(firstNameLast, pattern, '\\')
+        ));
+    }
+
+    private void addOptionalFilters(
+            jakarta.persistence.criteria.Root<User> root,
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            List<Predicate> predicates,
+            RoleCode role,
+            AccountStatus status,
+            Boolean blocked
+    ) {
+        if (role != null) {
+            predicates.add(cb.equal(root.get("role").get("code"), role));
+        }
+        if (status != null) {
+            predicates.add(cb.equal(root.get("accountStatus"), status));
+        }
+        if (blocked != null) {
+            predicates.add(cb.equal(root.get("blocked"), blocked));
+        }
+    }
+
+    private void addAdministratorScope(
+            jakarta.persistence.criteria.Root<User> root,
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            List<Predicate> predicates,
+            User actor,
+            RoleCode actorRole,
+            boolean passwordResetRequestsOnly
+    ) {
+        switch (actorRole) {
+            case REGION_ADMIN -> addRegionAdministratorScope(root, cb, predicates, actor, passwordResetRequestsOnly);
+            case MSU_ADMIN -> addMsuAdministratorScope(root, cb, predicates, actor);
+            case OO_ADMIN -> addOrganizationAdministratorScope(root, cb, predicates, actor);
+            default -> throw new AccessDeniedException(
+                    "Недостаточно прав для просмотра списка пользователей."
+            );
+        }
+    }
+
+    private void addRegionAdministratorScope(
+            jakarta.persistence.criteria.Root<User> root,
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            List<Predicate> predicates,
+            User actor,
+            boolean passwordResetRequestsOnly
+    ) {
+        predicates.add(cb.equal(root.get("region").get("id"), actor.getRegion().getId()));
+
+        if (passwordResetRequestsOnly) {
+            predicates.add(root.get("role").get("code").in(RoleCode.REGION_ADMIN, MSU_ADMIN, OO_ADMIN));
+            return;
+        }
+
+        predicates.add(cb.or(
+                cb.and(
+                        cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
+                        cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
+                ),
+                root.get("role").get("code").in(MSU_ADMIN, OO_ADMIN)
+        ));
+    }
+
+    private void addMsuAdministratorScope(
+            jakarta.persistence.criteria.Root<User> root,
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            List<Predicate> predicates,
+            User actor
+    ) {
+        Long msuId = actor.getMsu().getId();
+
+        // У пользователя МСУ может быть задано напрямую или через ОО.
+        var directMsu = root.join("msu", JoinType.LEFT);
+        var organization = root.join("educationalOrganization", JoinType.LEFT);
+        var organizationMsu = organization.join("msu", JoinType.LEFT);
+
+        predicates.add(cb.or(
+                cb.equal(directMsu.get("id"), msuId),
+                cb.equal(organizationMsu.get("id"), msuId)
+        ));
+        predicates.add(root.get("role").get("code").in(OO_ADMIN, RoleCode.MENTOR));
+    }
+
+    private void addOrganizationAdministratorScope(
+            jakarta.persistence.criteria.Root<User> root,
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            List<Predicate> predicates,
+            User actor
+    ) {
+        predicates.add(cb.equal(
+                root.get("educationalOrganization").get("id"),
+                actor.getEducationalOrganization().getId()
+        ));
+        predicates.add(cb.equal(root.get("role").get("code"), RoleCode.MENTEE));
+    }
+
+    // -------------------------------------------------------------------------
+    // Сброс пароля
+    // -------------------------------------------------------------------------
+
+    @Transactional
+    public void resetPassword(Long actorId, Long targetId) {
+        User actor = getUser(actorId);
+        User target = getUser(targetId);
+
+        requireActiveAdministrator(actor);
+
+        if (!hasPasswordResetScope(actor, target)) {
+            throw forbidden("У вас нет прав на сброс пароля этого пользователя.");
+        }
+
+        if (target.getAccountStatus() != AccountStatus.ACCEPTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Сбрасывать пароль можно только подтверждённым пользователям."
+            );
+        }
+
+        AccountStatus oldStatus = target.getAccountStatus();
+        boolean oldBlocked = target.isBlocked();
+
+        target.setPasswordHash(passwordEncoder.encode(TEMPORARY_PASSWORD));
+        target.setMustChangePassword(true);
+        userRepository.save(target);
+
+        // Старые refresh-токены больше не должны давать доступ.
+        refreshTokenService.revokeAllForUser(target.getId());
+
+        saveAudit(
+                target,
+                actor,
+                "PASSWORD_RESET",
+                oldStatus,
+                oldStatus,
+                oldBlocked,
+                oldBlocked
+        );
+
+        // Закрываем активную заявку на сброс пароля пользователя.
+        notificationRepository.deleteByActor_IdAndTypeAndRelatedEntityType(
+                target.getId(),
+                NotificationType.PASSWORD_RESET_REQUEST,
+                PASSWORD_RESET_REQUEST_ENTITY
+        );
+    }
+
+    /**
+     * REGION_ADMIN -> REGION_ADMIN, MSU_ADMIN, OO_ADMIN своего региона;
+     * MSU_ADMIN -> OO_ADMIN и MENTOR своего МСУ;
+     * OO_ADMIN -> MENTEE своей организации.
+     */
+    private boolean hasPasswordResetScope(User actor, User target) {
+        if (isSameUser(actor, target)) {
+            return false;
+        }
+
+        RoleCode actorRole = roleOf(actor);
+        RoleCode targetRole = roleOf(target);
+
+        if (actorRole == null || targetRole == null) {
+            return false;
+        }
+
+        return switch (actorRole) {
+            case REGION_ADMIN -> sameRegion(actor, target)
+                    && (targetRole == RoleCode.REGION_ADMIN
+                    || targetRole == MSU_ADMIN
+                    || targetRole == OO_ADMIN);
+            case MSU_ADMIN -> sameMsu(actor, target)
+                    && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
+            case OO_ADMIN -> sameOrganization(actor, target)
+                    && targetRole == RoleCode.MENTEE;
+            default -> false;
+        };
+    }
+
+    // -------------------------------------------------------------------------
+    // Просмотр профиля и истории
+    // -------------------------------------------------------------------------
+
+    public UserProfileResponse getUserProfile(Long actorId, Long targetId) {
+        User actor = getUser(actorId);
+        User target = getUser(targetId);
+
+        requireActiveAdministrator(actor);
+
+        if (!hasProfileViewScope(actor, target)) {
+            throw forbidden("У вас нет доступа к профилю этого пользователя.");
+        }
+
+        List<ProfileValueResponse> profileValues =
+                profileValueService.getAllForUser(target.getId());
+
+        return UserProfileResponse.from(target, profileValues);
+    }
+
+    public List<AdminUserAuditLogResponse> getUserAuditHistory(Long actorId, Long targetId) {
+        User actor = getUser(actorId);
+        User target = getUser(targetId);
+
+        requireActiveAdministrator(actor);
+
+        if (!hasProfileViewScope(actor, target)) {
+            throw forbidden("У вас нет доступа к истории действий этого пользователя.");
+        }
+
+        return userAuditLogRepository
+                .findAllByUser_IdOrderByCreatedAtDescIdDesc(targetId)
+                .stream()
+                .map(AdminUserAuditLogResponse::from)
+                .toList();
+    }
+
+    private boolean hasProfileViewScope(User actor, User target) {
+        if (isSameUser(actor, target)) {
+            return false;
+        }
+
+        RoleCode actorRole = roleOf(actor);
+        RoleCode targetRole = roleOf(target);
+
+        if (actorRole == null || targetRole == null) {
+            return false;
+        }
+
+        return switch (actorRole) {
+            case REGION_ADMIN -> sameRegion(actor, target)
+                    && (targetRole == MSU_ADMIN || targetRole == OO_ADMIN);
+            case MSU_ADMIN -> sameMsu(actor, target)
+                    && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
+            case OO_ADMIN -> sameOrganization(actor, target)
+                    && targetRole == RoleCode.MENTEE;
+            default -> false;
+        };
+    }
+
+    // -------------------------------------------------------------------------
+    // Блокировка аккаунта
+    // -------------------------------------------------------------------------
 
     @Transactional
     public User blockUser(Long actorId, Long targetId) {
@@ -114,606 +553,103 @@ public class UserApprovalService {
         return changeBlockedStatus(actorId, targetId, false);
     }
 
-    public Page<User> getUsers(
-            Long actorId,
-            RoleCode role,
-            AccountStatus status,
-            Boolean blocked,
-            String search,
-            boolean passwordResetRequestsOnly,
-            Pageable pageable
-    ) {
-        User actor = userRepository.findByIdWithOrganizationContext(actorId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Администратор не найден."
-                ));
+    private User changeBlockedStatus(Long actorId, Long targetId, boolean newBlockedStatus) {
+        User actor = getUser(actorId);
+        User target = getUser(targetId);
 
-        if (actor.getAccountStatus() != AccountStatus.ACCEPTED || actor.isBlocked()) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "У вас нет прав на просмотр списка пользователей."
-            );
-        }
+        requireActiveAdministrator(actor);
 
-        RoleCode actorRole = actor.getRole().getCode();
-        // Проверяем наличие организационной области администратора.
-        switch (actorRole) {
-            case REGION_ADMIN -> {
-                predicates.add(cb.equal(
-                        root.get("region").get("id"),
-                        actor.getRegion().getId()
-                ));
-
-                if (passwordResetRequestsOnly) {
-                    predicates.add(root.get("role").get("code").in(
-                            RoleCode.REGION_ADMIN,
-                            MSU_ADMIN,
-                            OO_ADMIN
-                    ));
-                } else {
-                    // Любой администратор региона видит ожидающие подтверждения
-                    // заявки других региональных администраторов своего региона.
-                    // Подтверждённые региональные администраторы не попадают
-                    // в обычный список пользователей.
-                    predicates.add(cb.or(
-                            cb.and(
-                                    cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
-                                    cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
-                            ),
-                            root.get("role").get("code").in(
-                                    MSU_ADMIN,
-                                    OO_ADMIN
-                            )
-                    ));
-                }
-            }
-            case MSU_ADMIN -> {
-                if (actor.getMsu() == null) {
-                    throw new ResponseStatusException(
-                            HttpStatus.FORBIDDEN,
-                            "Для администратора не определено МСУ."
-                    );
-                }
-            }
-            case OO_ADMIN -> {
-                if (actor.getEducationalOrganization() == null) {
-                    throw new ResponseStatusException(
-                            HttpStatus.FORBIDDEN,
-                            "Для администратора не определена образовательная организация."
-                    );
-                }
-            }
-            default -> throw new AccessDeniedException(
-                    "Недостаточно прав для просмотра списка пользователей."
-            );
-        }
-
-        Specification<User> specification = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-
-            // Поиск по электронной почте и ФИО.
-            if (search != null && !search.isBlank()) {
-                String normalizedSearch = search.trim()
-                        .replaceAll("\\s+", " ")
-                        .toLowerCase();
-
-                String pattern = "%" + escapeLikePattern(normalizedSearch) + "%";
-
-                var emailExpression = cb.lower(root.get("email"));
-
-                var lastNameFirstName = cb.lower(
-                        cb.concat(
-                                cb.concat(root.get("lastName"), " "),
-                                cb.concat(
-                                        cb.concat(root.get("firstName"), " "),
-                                        cb.coalesce(root.get("middleName"), "")
-                                )
-                        )
-                );
-
-                var firstNameLastName = cb.lower(
-                        cb.concat(
-                                cb.concat(root.get("firstName"), " "),
-                                cb.concat(
-                                        cb.concat(root.get("lastName"), " "),
-                                        cb.coalesce(root.get("middleName"), "")
-                                )
-                        )
-                );
-
-                predicates.add(cb.or(
-                        cb.like(emailExpression, pattern, '\\'),
-                        cb.like(lastNameFirstName, pattern, '\\'),
-                        cb.like(firstNameLastName, pattern, '\\')
-                ));
-            }
-
-            if (passwordResetRequestsOnly) {
-                List<Long> requestUserIds = notificationRepository
-                        .findAllByRecipient_IdAndTypeAndRelatedEntityType(actorId, NotificationType.PASSWORD_RESET_REQUEST, "PASSWORD_RESET_REQUEST")
-                        .stream()
-                        .filter(notification -> notification.getActor() != null)
-                        .map(notification -> notification.getActor().getId())
-                        .distinct()
-                        .toList();
-                predicates.add(requestUserIds.isEmpty()
-                        ? cb.disjunction()
-                        : root.get("id").in(requestUserIds));
-            }
-
-            // Фильтр по роли.
-            if (role != null) {
-                predicates.add(cb.equal(root.get("role").get("code"), role));
-            }
-
-            // Фильтр по статусу аккаунта.
-            if (status != null) {
-                predicates.add(cb.equal(root.get("accountStatus"), status));
-            }
-
-            // Фильтр по блокировке.
-            if (blocked != null) {
-                predicates.add(cb.equal(root.get("blocked"), blocked));
-            }
-
-            // Ограничиваем список ролями и организационной областью администратора.
-            switch (actorRole) {
-                case REGION_ADMIN -> {
-                    predicates.add(cb.equal(
-                            root.get("region").get("id"),
-                            actor.getRegion().getId()
-                    ));
-
-                    if (passwordResetRequestsOnly) {
-                        predicates.add(root.get("role").get("code").in(
-                                RoleCode.REGION_ADMIN,
-                                MSU_ADMIN,
-                                OO_ADMIN
-                        ));
-                    } else {
-                        // Любой администратор региона видит ожидающие подтверждения
-                        // заявки других региональных администраторов своего региона.
-                        // Подтверждённые региональные администраторы не попадают
-                        // в обычный список пользователей.
-                        predicates.add(cb.or(
-                                cb.and(
-                                        cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
-                                        cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
-                                ),
-                                root.get("role").get("code").in(
-                                        MSU_ADMIN,
-                                        OO_ADMIN
-                                )
-                        ));
-                    }
-                        predicates.add(root.get("role").get("code").in(
-                                MSU_ADMIN,
-                                OO_ADMIN
-                        ));
-                    }
-                }
-
-                case MSU_ADMIN -> {
-                    Long actorMsuId = actor.getMsu().getId();
-
-                    // Оба соединения должны быть LEFT JOIN:
-                    // пользователь может быть связан с МСУ напрямую или через ОО.
-                    var userMsu = root.join("msu", JoinType.LEFT);
-
-                    var educationalOrganization = root.join(
-                            "educationalOrganization",
-                            JoinType.LEFT
-                    );
-
-                    var organizationMsu = educationalOrganization.join(
-                            "msu",
-                            JoinType.LEFT
-                    );
-
-                    predicates.add(cb.or(
-                            cb.equal(userMsu.get("id"), actorMsuId),
-                            cb.equal(organizationMsu.get("id"), actorMsuId)
-                    ));
-
-                    predicates.add(root.get("role").get("code").in(
-                            OO_ADMIN,
-                            RoleCode.MENTOR
-                    ));
-                }
-
-                case OO_ADMIN -> {
-                    predicates.add(cb.equal(
-                            root.get("educationalOrganization").get("id"),
-                            actor.getEducationalOrganization().getId()
-                    ));
-
-                    predicates.add(root.get("role").get("code").in(RoleCode.MENTEE));
-                }
-
-                default -> throw new AccessDeniedException("Недостаточно прав для просмотра списка пользователей.");
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-
-        return userRepository.findAll(specification, pageable);
-    }
-
-    @Transactional
-    public void resetPassword(Long actorId, Long targetId) {
-        User actor = userRepository.findByIdWithOrganizationContext(actorId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Администратор не найден."
-                ));
-
-        User target = userRepository.findByIdWithOrganizationContext(targetId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Пользователь не найден."
-                ));
-
-        if (actor.getAccountStatus() != AccountStatus.ACCEPTED || actor.isBlocked()) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "У вас нет прав на сброс пароля."
-            );
-        }
-
-        if (!hasPasswordResetScope(actor, target)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "У вас нет прав на сброс пароля этого пользователя."
-            );
+        if (isSameUser(actor, target)) {
+            throw forbidden("Нельзя изменять статус блокировки собственного аккаунта.");
         }
 
         if (target.getAccountStatus() != AccountStatus.ACCEPTED) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Сбрасывать пароль можно только подтверждённым пользователям."
+                    "Блокировать или разблокировать можно только подтверждённый аккаунт."
             );
         }
 
-        AccountStatus oldAccountStatus = target.getAccountStatus();
-        boolean oldBlockedStatus = target.isBlocked();
-
-        target.setPasswordHash(passwordEncoder.encode(TEMPORARY_PASSWORD));
-        target.setMustChangePassword(true);
-
-        userRepository.save(target);
-
-        // Отзываем все ранее выданные refresh-токены.
-        refreshTokenService.revokeAllForUser(target.getId());
-
-        // Сохраняем факт административного сброса пароля.
-        UserAuditLog auditLog = new UserAuditLog();
-        auditLog.setUser(target);
-        auditLog.setActor(actor);
-        auditLog.setAction("PASSWORD_RESET");
-        auditLog.setOldAccountStatus(oldAccountStatus);
-        auditLog.setNewAccountStatus(oldAccountStatus);
-        auditLog.setOldIsBlocked(oldBlockedStatus);
-        auditLog.setNewIsBlocked(oldBlockedStatus);
-        auditLog.setSource(AuditSource.USER);
-
-        userAuditLogRepository.save(auditLog);
-        notificationRepository.deleteByActor_IdAndTypeAndRelatedEntityType(
-                target.getId(), NotificationType.PASSWORD_RESET_REQUEST, "PASSWORD_RESET_REQUEST");
-    }
-
-    /**
-     * Возвращает подробную информацию о пользователе
-     * в пределах организационной области администратора.
-     */
-    public UserProfileResponse getUserProfile(Long actorId, Long targetId) {
-        User actor = userRepository.findByIdWithOrganizationContext(actorId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Администратор не найден."));
-
-        User target = userRepository.findByIdWithOrganizationContext(targetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден."));
-
-        if (actor.getAccountStatus() != AccountStatus.ACCEPTED || actor.isBlocked()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет прав на просмотр профиля.");
-        }
-
-        if (!hasProfileViewScope(actor, target)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет доступа к профилю этого пользователя.");
-        }
-
-        List<ProfileValueResponse> profileValues = profileValueService.getAllForUser(target.getId());
-
-        return UserProfileResponse.from(target, profileValues);
-    }
-
-    /**
-     * Возвращает историю административных действий с пользователем.
-     */
-    public List<AdminUserAuditLogResponse> getUserAuditHistory(
-            Long actorId,
-            Long targetId
-    ) {
-        User actor = userRepository.findByIdWithOrganizationContext(actorId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Администратор не найден."
-                ));
-
-        User target = userRepository.findByIdWithOrganizationContext(targetId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Пользователь не найден."
-                ));
-
-        if (actor.getAccountStatus() != AccountStatus.ACCEPTED || actor.isBlocked()) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "У вас нет прав на просмотр истории действий."
-            );
-        }
-
-        if (!hasProfileViewScope(actor, target)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "У вас нет доступа к истории действий этого пользователя."
-            );
-        }
-
-        return userAuditLogRepository
-                .findAllByUser_IdOrderByCreatedAtDescIdDesc(targetId)
-                .stream()
-                .map(AdminUserAuditLogResponse::from)
-                .toList();
-    }
-
-    private boolean hasPasswordResetScope(User actor, User target) {
-        if (actor.getId().equals(target.getId())) {
-            return false;
-        }
-
-        if (actor.getRole() == null || target.getRole() == null) {
-            return false;
-        }
-
-        RoleCode actorRole = actor.getRole().getCode();
-        RoleCode targetRole = target.getRole().getCode();
-
-        return switch (actorRole) {
-            case REGION_ADMIN ->
-                    (targetRole == RoleCode.REGION_ADMIN
-                            || targetRole == MSU_ADMIN
-                            || targetRole == OO_ADMIN)
-                            && sameRegion(actor, target);
-
-            case MSU_ADMIN ->
-                    (targetRole == OO_ADMIN
-                            || targetRole == RoleCode.MENTOR)
-                            && sameMsu(actor, target);
-
-            case OO_ADMIN ->
-                    targetRole == RoleCode.MENTEE
-                            && sameOrganization(actor, target);
-
-            default -> false;
-        };
-    }
-
-    /**
-     * Проверяет доступ к просмотру профиля.
-     * Правила просмотра не зависят от прав подтверждения или блокировки.
-     */
-    private boolean hasProfileViewScope(User actor, User target) {
-        if (actor.getId().equals(target.getId())) {
-            return false;
-        }
-
-        if (actor.getRole() == null || target.getRole() == null) {
-            return false;
-        }
-
-        Long targetMsuId = target.getEducationalOrganization() != null
-                && target.getEducationalOrganization().getMsu() != null
-                ? target.getEducationalOrganization().getMsu().getId()
-                : target.getMsu() != null
-                ? target.getMsu().getId()
-                : null;
-
-        RoleCode targetRole = target.getRole().getCode();
-
-        return switch (actor.getRole().getCode()) {
-            case REGION_ADMIN ->
-                    (targetRole == MSU_ADMIN || targetRole == OO_ADMIN)
-                            && actor.getRegion() != null
-                            && target.getRegion() != null
-                            && actor.getRegion().getId().equals(target.getRegion().getId());
-            case MSU_ADMIN ->
-                    (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR)
-                            && actor.getMsu() != null
-                            && actor.getMsu().getId().equals(targetMsuId);
-            case OO_ADMIN ->
-                    targetRole == RoleCode.MENTEE
-                            && actor.getEducationalOrganization() != null
-                            && target.getEducationalOrganization() != null
-                            && actor.getEducationalOrganization().getId().equals(
-                            target.getEducationalOrganization().getId());
-            default -> false;
-        };
-    }
-
-
-    private String escapeLikePattern(String value) {
-        return value
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
-    }
-
-    private User changeBlockedStatus(Long actorId, Long targetId, boolean newBlockedStatus) {
-        User actor = getUser(actorId);
-        User target = getUser(targetId);
-
-        // Нельзя блокировать или разблокировать собственный аккаунт.
-        if (actor.getId().equals(target.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Нельзя изменять статус блокировки собственного аккаунта.");
-        }
-
-        // Управлять аккаунтами может только действующий незаблокированный администратор.
-        if (actor.getAccountStatus() != AccountStatus.ACCEPTED || actor.isBlocked()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет прав на выполнение этой операции.");
-        }
-
-        // Блокировка и разблокировка применяются только к подтверждённым аккаунтам.
-        if (target.getAccountStatus() != AccountStatus.ACCEPTED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Блокировать или разблокировать можно только подтверждённый аккаунт.");
-        }
-
-        // Проверяем роль администратора и организационную область его полномочий.
         if (!hasManagementScope(actor, target)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет прав на управление этим пользователем.");
+            throw forbidden("У вас нет прав на управление этим пользователем.");
         }
 
         boolean oldBlockedStatus = target.isBlocked();
-
-        // Не считаем повторное действие успешным изменением.
         if (oldBlockedStatus == newBlockedStatus) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, newBlockedStatus ? "Аккаунт уже заблокирован." : "Аккаунт уже разблокирован.");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    newBlockedStatus ? "Аккаунт уже заблокирован." : "Аккаунт уже разблокирован."
+            );
         }
 
         target.setBlocked(newBlockedStatus);
-        User savedUser = userRepository.save(target);
+        User saved = userRepository.save(target);
 
-        // При разблокировке восстанавливаем отсутствующие записи участия наставника.
         if (!newBlockedStatus) {
-            mentorParticipationService.ensureParticipationForNotCompletedYears(savedUser);
+            mentorParticipationService.ensureParticipationForNotCompletedYears(saved);
         }
 
-        // Сохраняем историю изменения блокировки.
-        UserAuditLog auditLog = new UserAuditLog();
-        auditLog.setUser(savedUser);
-        auditLog.setActor(actor);
-        auditLog.setAction(newBlockedStatus ? "ACCOUNT_BLOCKED" : "ACCOUNT_UNBLOCKED");
-        auditLog.setOldAccountStatus(target.getAccountStatus());
-        auditLog.setNewAccountStatus(target.getAccountStatus());
-        auditLog.setOldIsBlocked(oldBlockedStatus);
-        auditLog.setNewIsBlocked(newBlockedStatus);
-        auditLog.setSource(AuditSource.USER);
+        saveAudit(
+                saved,
+                actor,
+                newBlockedStatus ? "ACCOUNT_BLOCKED" : "ACCOUNT_UNBLOCKED",
+                saved.getAccountStatus(),
+                saved.getAccountStatus(),
+                oldBlockedStatus,
+                newBlockedStatus
+        );
 
-        userAuditLogRepository.save(auditLog);
-
-        return savedUser;
-    }
-
-    private User changeStatus(Long actorId, Long targetId, AccountStatus newStatus) {
-        User actor = getUser(actorId);
-        User target = userRepository.findByIdForUpdate(targetId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Пользователь не найден: " + targetId
-                ));
-
-        if (actor.getId().equals(target.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Нельзя согласовать собственную заявку.");
-        }
-
-        if (!canManage(actor, target)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "У вас нет прав на обработку этой заявки.");
-        }
-
-        if (target.getAccountStatus() != AccountStatus.PENDING) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Заявка уже обработана.");
-        }
-
-        AccountStatus oldStatus = target.getAccountStatus();
-        target.setAccountStatus(newStatus);
-
-        User savedUser = userRepository.save(target);
-
-        // Создаём записи участия, если подтверждённый пользователь является наставником.
-        if (newStatus == AccountStatus.ACCEPTED) {
-            mentorParticipationService.ensureParticipationForNotCompletedYears(savedUser);
-        }
-
-        UserAuditLog auditLog = new UserAuditLog();
-        auditLog.setUser(target);
-        auditLog.setActor(actor);
-        auditLog.setAction(newStatus == AccountStatus.ACCEPTED ? "APPROVED" : "REJECTED");
-        auditLog.setOldAccountStatus(oldStatus);
-        auditLog.setNewAccountStatus(newStatus);
-        auditLog.setOldIsBlocked(target.isBlocked());
-        auditLog.setNewIsBlocked(target.isBlocked());
-        auditLog.setSource(AuditSource.USER);
-        userAuditLogRepository.save(auditLog);
-
-        return savedUser;
+        return saved;
     }
 
     /**
-     * Проверяет, может ли администратор обработать заявку:
-     * подтвердить или отклонить её.
-     * Для этой операции действуют отдельные правила доступа.
-     * Они не расширяют полномочия на блокировку аккаунтов
-     * и восстановление отклонённых заявок.
+     * Полномочия на блокировку и разблокировку намеренно уже, чем
+     * полномочия на подтверждение заявок: региональный администратор
+     * не управляет аккаунтами других региональных администраторов.
      */
-    private boolean canManage(User actor, User target) {
-        return actor.getAccountStatus() == AccountStatus.ACCEPTED
-                && !actor.isBlocked()
-                && target.getAccountStatus() == AccountStatus.PENDING
-                && hasApprovalScope(actor, target);
-    }
-
-    /**
-     * Проверяет полномочия администратора именно на подтверждение
-     * или отклонение заявки.
-     */
-    private boolean hasApprovalScope(User actor, User target) {
-        RoleCode actorRole = actor.getRole().getCode();
-        RoleCode targetRole = target.getRole().getCode();
-
-        return switch (actorRole) {
-            // Администратор региона:
-            // подтверждает администраторов МСУ и администраторов ОО
-            // только в пределах своего региона.
-            case REGION_ADMIN -> {
-                if (!sameRegion(actor, target)) {
-                    yield false;
-                }
-
-                if (targetRole == RoleCode.REGION_ADMIN) {
-                    // Любой действующий администратор этого же региона
-                    // может подтвердить или отклонить заявку другого регионального администратора.
-                    yield !actor.getId().equals(target.getId());
-                }
-
-                yield targetRole == MSU_ADMIN
-                        || targetRole == OO_ADMIN;
-            }
-
-            // Администратор МСУ:
-            // подтверждает администраторов ОО и наставников
-            // только в пределах своего МСУ.
-            case MSU_ADMIN -> (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR) && sameMsu(actor, target);
-
-            // Администратор ОО:
-            // подтверждает наставляемых своей организации.
-            case OO_ADMIN -> targetRole == RoleCode.MENTEE && sameOrganization(actor, target);
-            default -> false;
-        };
-    }
-
     private boolean hasManagementScope(User actor, User target) {
-        RoleCode actorRole = actor.getRole().getCode();
-        RoleCode targetRole = target.getRole().getCode();
+        RoleCode actorRole = roleOf(actor);
+        RoleCode targetRole = roleOf(target);
+
+        if (actorRole == null || targetRole == null) {
+            return false;
+        }
 
         return switch (actorRole) {
-            case REGION_ADMIN -> (targetRole == MSU_ADMIN || targetRole == OO_ADMIN) && sameRegion(actor, target);
-            case MSU_ADMIN -> (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR) && sameMsu(actor, target);
-            case OO_ADMIN -> targetRole == RoleCode.MENTEE && sameOrganization(actor, target);
+            case REGION_ADMIN -> sameRegion(actor, target)
+                    && (targetRole == MSU_ADMIN || targetRole == OO_ADMIN);
+            case MSU_ADMIN -> sameMsu(actor, target)
+                    && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
+            case OO_ADMIN -> sameOrganization(actor, target)
+                    && targetRole == RoleCode.MENTEE;
             default -> false;
         };
+    }
+
+    // -------------------------------------------------------------------------
+    // Общие проверки и аудит
+    // -------------------------------------------------------------------------
+
+    private void requireActiveAdministrator(User user) {
+        if (!isActiveAdministrator(user)) {
+            throw forbidden("У вас нет прав на выполнение этой операции.");
+        }
+    }
+
+    private boolean isActiveAdministrator(User user) {
+        RoleCode role = roleOf(user);
+        return user != null
+                && user.getAccountStatus() == AccountStatus.ACCEPTED
+                && !user.isBlocked()
+                && (role == RoleCode.REGION_ADMIN
+                || role == MSU_ADMIN
+                || role == OO_ADMIN);
     }
 
     private boolean sameRegion(User actor, User target) {
-        return actor.getRegion() != null && target.getRegion() != null && actor.getRegion().getId().equals(target.getRegion().getId());
+        return actor.getRegion() != null
+                && target.getRegion() != null
+                && actor.getRegion().getId().equals(target.getRegion().getId());
     }
 
     private boolean sameMsu(User actor, User target) {
@@ -723,28 +659,74 @@ public class UserApprovalService {
 
         Long actorMsuId = actor.getMsu().getId();
 
-        boolean sameDirectMsu = target.getMsu() != null
+        boolean directMatch = target.getMsu() != null
                 && actorMsuId.equals(target.getMsu().getId());
 
-        boolean sameOrganizationMsu = target.getEducationalOrganization() != null
+        boolean organizationMatch = target.getEducationalOrganization() != null
                 && target.getEducationalOrganization().getMsu() != null
-                && actorMsuId.equals(
-                target.getEducationalOrganization().getMsu().getId()
-        );
+                && actorMsuId.equals(target.getEducationalOrganization().getMsu().getId());
 
-        return sameDirectMsu || sameOrganizationMsu;
+        return directMatch || organizationMatch;
     }
 
     private boolean sameOrganization(User actor, User target) {
         return actor.getEducationalOrganization() != null
                 && target.getEducationalOrganization() != null
-                && actor.getEducationalOrganization()
-                    .getId()
-                    .equals(target.getEducationalOrganization().getId());
+                && actor.getEducationalOrganization().getId()
+                        .equals(target.getEducationalOrganization().getId());
+    }
+
+    private RoleCode roleOf(User user) {
+        return user == null || user.getRole() == null
+                ? null
+                : user.getRole().getCode();
+    }
+
+    private boolean isSameUser(User first, User second) {
+        return first != null
+                && second != null
+                && first.getId() != null
+                && first.getId().equals(second.getId());
+    }
+
+    private void saveAudit(
+            User target,
+            User actor,
+            String action,
+            AccountStatus oldStatus,
+            AccountStatus newStatus,
+            boolean oldBlocked,
+            boolean newBlocked
+    ) {
+        UserAuditLog auditLog = new UserAuditLog();
+        auditLog.setUser(target);
+        auditLog.setActor(actor);
+        auditLog.setAction(action);
+        auditLog.setOldAccountStatus(oldStatus);
+        auditLog.setNewAccountStatus(newStatus);
+        auditLog.setOldIsBlocked(oldBlocked);
+        auditLog.setNewIsBlocked(newBlocked);
+        auditLog.setSource(AuditSource.USER);
+        userAuditLogRepository.save(auditLog);
     }
 
     private User getUser(Long id) {
-        return userRepository.findByIdWithRegistrationDetails(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден: " + id));
+        return userRepository.findByIdWithOrganizationContext(id)
+                .orElseThrow(() -> notFound("Пользователь не найден: " + id));
+    }
+
+    private String escapeLikePattern(String value) {
+        return value
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+
+    private ResponseStatusException forbidden(String message) {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, message);
+    }
+
+    private ResponseStatusException notFound(String message) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
     }
 }
