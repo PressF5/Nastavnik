@@ -351,8 +351,8 @@ public class UserApprovalService {
         auditLog.setSource(AuditSource.USER);
 
         userAuditLogRepository.save(auditLog);
-        notificationRepository.deleteByActor_IdAndRecipient_IdAndTypeAndRelatedEntityType(
-                target.getId(), actor.getId(), NotificationType.PASSWORD_RESET_REQUEST, "PASSWORD_RESET_REQUEST");
+        notificationRepository.deleteByActor_IdAndTypeAndRelatedEntityType(
+                target.getId(), NotificationType.PASSWORD_RESET_REQUEST, "PASSWORD_RESET_REQUEST");
     }
 
     /**
