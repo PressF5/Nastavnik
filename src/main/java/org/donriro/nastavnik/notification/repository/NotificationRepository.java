@@ -11,6 +11,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.List;
+import org.donriro.nastavnik.notification.status.NotificationType;
 import java.util.Optional;
 
 @Repository
@@ -47,4 +49,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     @EntityGraph(attributePaths = "actor")
     Page<Notification> findAllByRecipient_IdAndReadAtIsNullOrderByCreatedAtDesc(Long recipientId, Pageable pageable);
+
+    List<Notification> findAllByRecipient_IdAndTypeAndReadAtIsNull(Long recipientId, NotificationType type);
 }
