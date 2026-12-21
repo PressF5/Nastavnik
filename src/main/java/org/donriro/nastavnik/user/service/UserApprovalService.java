@@ -140,11 +140,32 @@ public class UserApprovalService {
         // Проверяем наличие организационной области администратора.
         switch (actorRole) {
             case REGION_ADMIN -> {
-                if (actor.getRegion() == null) {
-                    throw new ResponseStatusException(
-                            HttpStatus.FORBIDDEN,
-                            "Для администратора не определён регион."
-                    );
+                predicates.add(cb.equal(
+                        root.get("region").get("id"),
+                        actor.getRegion().getId()
+                ));
+
+                if (passwordResetRequestsOnly) {
+                    predicates.add(root.get("role").get("code").in(
+                            RoleCode.REGION_ADMIN,
+                            MSU_ADMIN,
+                            OO_ADMIN
+                    ));
+                } else {
+                    // Любой администратор региона видит ожидающие подтверждения
+                    // заявки других региональных администраторов своего региона.
+                    // Подтверждённые региональные администраторы не попадают
+                    // в обычный список пользователей.
+                    predicates.add(cb.or(
+                            cb.and(
+                                    cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
+                                    cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
+                            ),
+                            root.get("role").get("code").in(
+                                    MSU_ADMIN,
+                                    OO_ADMIN
+                            )
+                    ));
                 }
             }
             case MSU_ADMIN -> {
