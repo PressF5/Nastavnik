@@ -43,5 +43,6 @@ public enum NotificationType {
 
     // Наставничество
     MENTORSHIP_CREATED,
-    MENTORSHIP_UPDATED
+    MENTORSHIP_UPDATED,
+    PASSWORD_RESET_REQUEST
 }
