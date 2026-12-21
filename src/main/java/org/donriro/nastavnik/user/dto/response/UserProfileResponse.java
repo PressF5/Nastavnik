@@ -16,6 +16,7 @@ public record UserProfileResponse(
         String lastName,
         String middleName,
         LocalDate birthDate,
+        String position,
         RoleCode role,
         AccountStatus accountStatus,
         boolean isBlock,
@@ -41,14 +42,13 @@ public record UserProfileResponse(
                 user.getLastName(),
                 user.getMiddleName(),
                 user.getBirthDate(),
+                user.getPosition(),
                 user.getRole().getCode(),
                 user.getAccountStatus(),
                 user.isBlocked(),
                 user.getRegion() != null ? user.getRegion().getName() : null,
                 msuName,
-                user.getEducationalOrganization() != null
-                        ? user.getEducationalOrganization().getName()
-                        : null,
+                user.getEducationalOrganization() != null ? user.getEducationalOrganization().getName() : null,
                 user.getCreatedAt(),
                 user.getUpdatedAt(),
                 profileValues

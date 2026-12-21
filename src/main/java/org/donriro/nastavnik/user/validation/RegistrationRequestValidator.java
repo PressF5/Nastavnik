@@ -22,6 +22,7 @@ public class RegistrationRequestValidator implements ConstraintValidator<ValidRe
     private static final String EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME = "educationalOrganizationId";
     private static final String MSU_ID_FIELD_NAME = "msuId";
     private static final String BIRTHDATE_FIELD_NAME = "birthDate";
+    private static final String POSITION_FIELD_NAME = "position";
 
     @Override
     public boolean isValid(RegistrationRequest request, ConstraintValidatorContext context) {
@@ -30,9 +31,7 @@ public class RegistrationRequestValidator implements ConstraintValidator<ValidRe
         }
 
         context.disableDefaultConstraintViolation();
-
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-
         boolean valid = validateBirthDate(request.birthDate(), today, context);
 
         valid &= switch (request.role()) {
@@ -40,34 +39,20 @@ public class RegistrationRequestValidator implements ConstraintValidator<ValidRe
             case MSU_ADMIN -> validateMsuAdmin(request, context);
             case OO_ADMIN, MENTOR, MENTEE -> validateEducationalOrganizationUser(request, today, context);
         };
-
         return valid;
     }
 
-    private boolean validateRegionAdmin(
-            RegistrationRequest request,
-            ConstraintValidatorContext context
-    ) {
+    private boolean validateRegionAdmin(RegistrationRequest request, ConstraintValidatorContext context) {
         boolean valid = true;
-
         if (request.msuId() != null) {
-            addViolation(
-                    context,
-                    MSU_ID_FIELD_NAME,
-                    "Для REGION_ADMIN не нужно указывать МСУ."
-            );
+            addViolation(context, MSU_ID_FIELD_NAME, "Для REGION_ADMIN не нужно указывать МСУ.");
             valid = false;
         }
-
         if (request.educationalOrganizationId() != null) {
-            addViolation(
-                    context,
-                    EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME,
-                    "Для REGION_ADMIN не нужно указывать образовательную организацию."
-            );
+            addViolation(context, EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME,
+                    "Для REGION_ADMIN не нужно указывать образовательную организацию.");
             valid = false;
         }
-
         return valid;
     }
 
@@ -78,80 +63,74 @@ public class RegistrationRequestValidator implements ConstraintValidator<ValidRe
             valid = false;
         }
         if (request.educationalOrganizationId() != null) {
-            addViolation(context, EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME, "Для MSU_ADMIN образовательная организация не должна быть указана.");
+            addViolation(context, EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME,
+                    "Для MSU_ADMIN образовательная организация не должна быть указана.");
             valid = false;
         }
         return valid;
     }
 
-    private boolean validateEducationalOrganizationUser(RegistrationRequest request, LocalDate today, ConstraintValidatorContext context) {
+    private boolean validateEducationalOrganizationUser(RegistrationRequest request, LocalDate today,
+                                                         ConstraintValidatorContext context) {
         boolean valid = true;
         valid &= validateMsuId(request, context);
         valid &= validateEducationalOrganizationId(request, context);
         valid &= validateOrganizationBelongsToMsu(request, context);
+        valid &= validatePosition(request, context);
 
         if (request.role() == RoleCode.MENTEE) {
             valid &= validateMenteeAge(request, today, context);
         }
-
         return valid;
     }
 
-    private boolean validateMsuId(RegistrationRequest request, ConstraintValidatorContext context) {
-        if (request.msuId() != null) {
+    private boolean validatePosition(RegistrationRequest request, ConstraintValidatorContext context) {
+        if (request.position() != null && !request.position().isBlank()) {
             return true;
         }
+        addViolation(context, POSITION_FIELD_NAME, "Укажите должность.");
+        return false;
+    }
+
+    private boolean validateMsuId(RegistrationRequest request, ConstraintValidatorContext context) {
+        if (request.msuId() != null) return true;
         addViolation(context, MSU_ID_FIELD_NAME, "Необходимо указать МСУ.");
         return false;
     }
 
     private boolean validateEducationalOrganizationId(RegistrationRequest request, ConstraintValidatorContext context) {
-        if (request.educationalOrganizationId() != null) {
-            return true;
-        }
+        if (request.educationalOrganizationId() != null) return true;
         addViolation(context, EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME, "Необходимо указать образовательную организацию.");
         return false;
     }
 
     private boolean validateOrganizationBelongsToMsu(RegistrationRequest request, ConstraintValidatorContext context) {
-        if (request.msuId() == null || request.educationalOrganizationId() == null) {
-            return true;
-        }
-        boolean belongsToMsu = educationalOrganizationRepository.existsByIdAndMsuId(request.educationalOrganizationId(), request.msuId());
-        if (belongsToMsu) {
-            return true;
-        }
-        addViolation(context, EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME, "Образовательная организация не принадлежит указанному МСУ.");
+        if (request.msuId() == null || request.educationalOrganizationId() == null) return true;
+        boolean belongsToMsu = educationalOrganizationRepository.existsByIdAndMsuId(
+                request.educationalOrganizationId(), request.msuId());
+        if (belongsToMsu) return true;
+        addViolation(context, EDUCATIONAL_ORGANIZATION_ID_FIELD_NAME,
+                "Образовательная организация не принадлежит указанному МСУ.");
         return false;
     }
 
     private boolean validateMenteeAge(RegistrationRequest request, LocalDate today, ConstraintValidatorContext context) {
-        if (request.birthDate() == null) {
-            return true;
-        }
+        if (request.birthDate() == null) return true;
         int age = Period.between(request.birthDate(), today).getYears();
-        if (age <= MAX_MENTEE_AGE) {
-            return true;
-        }
-        addViolation(context, BIRTHDATE_FIELD_NAME, "Возраст наставляемого не может превышать " + MAX_MENTEE_AGE + " лет.");
+        if (age <= MAX_MENTEE_AGE) return true;
+        addViolation(context, BIRTHDATE_FIELD_NAME,
+                "Возраст наставляемого не может превышать " + MAX_MENTEE_AGE + " лет.");
         return false;
     }
 
     private boolean validateBirthDate(LocalDate birthDate, LocalDate today, ConstraintValidatorContext context) {
-        if (birthDate == null) {
-            return true;
-        }
-
-        if (!birthDate.isAfter(today)) {
-            return true;
-        }
+        if (birthDate == null || !birthDate.isAfter(today)) return true;
         addViolation(context, BIRTHDATE_FIELD_NAME, "Дата рождения не может быть в будущем.");
         return false;
     }
 
     private void addViolation(ConstraintValidatorContext context, String property, String message) {
-        context
-                .buildConstraintViolationWithTemplate(message)
+        context.buildConstraintViolationWithTemplate(message)
                 .addPropertyNode(property)
                 .addConstraintViolation();
     }

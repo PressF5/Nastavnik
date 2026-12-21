@@ -1,4 +1,3 @@
-
 package org.donriro.nastavnik.user.profile.service;
 
 import lombok.RequiredArgsConstructor;
@@ -11,6 +10,7 @@ import org.donriro.nastavnik.user.profile.dto.ChangeMyPasswordRequest;
 import org.donriro.nastavnik.user.profile.dto.MyProfileResponse;
 import org.donriro.nastavnik.user.profile.dto.UpdateMyProfileRequest;
 import org.donriro.nastavnik.user.repository.UserRepository;
+import org.donriro.nastavnik.user.role.RoleCode;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -34,10 +34,7 @@ public class MyProfileService {
     public MyProfileResponse updateMyProfile(CustomUserDetails principal, UpdateMyProfileRequest request) {
         User user = getUser(principal);
 
-        String normalizedEmail = request.email()
-                .trim()
-                .toLowerCase(java.util.Locale.ROOT);
-
+        String normalizedEmail = request.email().trim().toLowerCase(java.util.Locale.ROOT);
         boolean emailChanged = !user.getEmail().equalsIgnoreCase(normalizedEmail);
 
         if (emailChanged && userRepository.existsByEmailAndIdNot(normalizedEmail, user.getId())) {
@@ -46,22 +43,29 @@ public class MyProfileService {
 
         user.setFirstName(request.firstName().trim());
         user.setLastName(request.lastName().trim());
-
         String middleName = request.middleName();
-
         user.setMiddleName(middleName == null || middleName.isBlank() ? null : middleName.trim());
-
         user.setBirthDate(request.birthDate());
         user.setEmail(normalizedEmail);
 
+        RoleCode role = user.getRole().getCode();
+        if (requiresPosition(role)) {
+            if (request.position() == null || request.position().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите должность.");
+            }
+            user.setPosition(request.position().trim());
+        }
+
         if (emailChanged) {
-            // При изменении email отзываем все refresh-токены.
             refreshTokenService.revokeAllForUser(user.getId());
         }
 
         return MyProfileResponse.from(user);
     }
 
+    private boolean requiresPosition(RoleCode role) {
+        return role == RoleCode.OO_ADMIN || role == RoleCode.MENTOR || role == RoleCode.MENTEE;
+    }
 
     @Transactional
     public void changeInitialPassword(CustomUserDetails principal, ChangeInitialPasswordRequest request) {
@@ -70,22 +74,17 @@ public class MyProfileService {
         if (!user.isMustChangePassword()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Для этой учётной записи обязательная смена пароля не установлена.");
         }
-
         if (!request.newPassword().equals(request.confirmPassword())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Новый пароль и подтверждение не совпадают.");
         }
-
         if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Новый пароль должен отличаться от временного.");
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setMustChangePassword(false);
-
-        // Отзываем временные и ранее выданные refresh-токены.
         refreshTokenService.revokeAllForUser(user.getId());
     }
-
 
     @Transactional
     public void changePassword(CustomUserDetails principal, ChangeMyPasswordRequest request) {
@@ -94,14 +93,11 @@ public class MyProfileService {
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new InvalidCredentialsException("Неверный текущий пароль.");
         }
-
         if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Новый пароль должен отличаться от текущего.");
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
-
-        // После смены пароля отзываем все refresh-токены пользователя.
         refreshTokenService.revokeAllForUser(user.getId());
     }
 

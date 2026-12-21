@@ -155,3 +155,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/051-allow-multiple-region-admins.sql
+
+  - include:
+      file: db/changelog/052-add-user-position.sql
