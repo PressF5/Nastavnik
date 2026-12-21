@@ -67,7 +67,13 @@ public class AuthenticationService {
         User user = userRepository.findById(rotation.userId())
                 .orElseThrow(() -> new InvalidRefreshTokenException("Пользователь не найден."));
 
-        // Заявка на сброс пароля блокирует и обновление сессии.\n        if (hasPendingPasswordResetRequest(user.getId())) {\n            refreshTokenService.revokeByRawToken(rotation.refreshToken());\n            throw new InvalidRefreshTokenException("Для вашей учётной записи ожидается сброс пароля администратором.");\n        }\n\n        // Проверяем актуальное состояние аккаунта из БД.
+        // Заявка на сброс пароля блокирует и обновление сессии.
+        if (hasPendingPasswordResetRequest(user.getId())) {
+            refreshTokenService.revokeByRawToken(rotation.refreshToken());
+            throw new InvalidRefreshTokenException("Для вашей учётной записи ожидается сброс пароля администратором.");
+        }
+
+        // Проверяем актуальное состояние аккаунта из БД.
         if (user.getAccountStatus() != AccountStatus.ACCEPTED || user.isBlocked()) {
             // Отзываем только что созданный refresh-токен,
             // поскольку клиенту он не будет выдан.
@@ -80,7 +86,15 @@ public class AuthenticationService {
         return new AuthenticationResult(user, accessToken, rotation.refreshToken());
     }
 
-    private boolean hasPendingPasswordResetRequest(Long userId) {\n        return notificationRepository.existsByActor_IdAndTypeAndRelatedEntityType(\n                userId,\n                NotificationType.PASSWORD_RESET_REQUEST,\n                PASSWORD_RESET_REQUEST_ENTITY\n        );\n    }\n\n    public void logout(String rawRefreshToken) {
+    private boolean hasPendingPasswordResetRequest(Long userId) {
+        return notificationRepository.existsByActor_IdAndTypeAndRelatedEntityType(
+                userId,
+                NotificationType.PASSWORD_RESET_REQUEST,
+                PASSWORD_RESET_REQUEST_ENTITY
+        );
+    }
+
+    public void logout(String rawRefreshToken) {
         refreshTokenService.revokeByRawToken(rawRefreshToken);
     }
 }
