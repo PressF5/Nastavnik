@@ -45,7 +45,14 @@ public class PasswordResetRequestService {
         }
 
         List<User> recipients = findRecipients(target);
-        if (recipients.isEmpty()) {\n            return;\n        }\n\n        // Немедленно завершаем существующие сессии после регистрации заявки.\n        refreshTokenService.revokeAllForUser(target.getId());\n\n        for (User recipient : recipients) {
+        if (recipients.isEmpty()) {
+            return;
+        }
+
+        // Немедленно завершаем существующие сессии после регистрации заявки.
+        refreshTokenService.revokeAllForUser(target.getId());
+
+        for (User recipient : recipients) {
             notificationService.create(
                     recipient,
                     target,
