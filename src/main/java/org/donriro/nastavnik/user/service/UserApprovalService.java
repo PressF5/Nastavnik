@@ -31,6 +31,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.donriro.nastavnik.user.role.RoleCode.MSU_ADMIN;
+import static org.donriro.nastavnik.user.role.RoleCode.OO_ADMIN;
+
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -244,8 +247,8 @@ public class UserApprovalService {
                     if (passwordResetRequestsOnly) {
                         predicates.add(root.get("role").get("code").in(
                                 RoleCode.REGION_ADMIN,
-                                RoleCode.MSU_ADMIN,
-                                RoleCode.OO_ADMIN
+                                MSU_ADMIN,
+                                OO_ADMIN
                         ));
                     } else {
                         // Любой администратор региона видит ожидающие подтверждения
@@ -258,14 +261,14 @@ public class UserApprovalService {
                                         cb.equal(root.get("accountStatus"), AccountStatus.PENDING)
                                 ),
                                 root.get("role").get("code").in(
-                                        RoleCode.MSU_ADMIN,
-                                        RoleCode.OO_ADMIN
+                                        MSU_ADMIN,
+                                        OO_ADMIN
                                 )
                         ));
                     }
                         predicates.add(root.get("role").get("code").in(
-                                RoleCode.MSU_ADMIN,
-                                RoleCode.OO_ADMIN
+                                MSU_ADMIN,
+                                OO_ADMIN
                         ));
                     }
                 }
@@ -293,7 +296,7 @@ public class UserApprovalService {
                     ));
 
                     predicates.add(root.get("role").get("code").in(
-                            RoleCode.OO_ADMIN,
+                            OO_ADMIN,
                             RoleCode.MENTOR
                     ));
                 }
@@ -457,12 +460,12 @@ public class UserApprovalService {
         return switch (actorRole) {
             case REGION_ADMIN ->
                     (targetRole == RoleCode.REGION_ADMIN
-                            || targetRole == RoleCode.MSU_ADMIN
-                            || targetRole == RoleCode.OO_ADMIN)
+                            || targetRole == MSU_ADMIN
+                            || targetRole == OO_ADMIN)
                             && sameRegion(actor, target);
 
             case MSU_ADMIN ->
-                    (targetRole == RoleCode.OO_ADMIN
+                    (targetRole == OO_ADMIN
                             || targetRole == RoleCode.MENTOR)
                             && sameMsu(actor, target);
 
@@ -498,12 +501,12 @@ public class UserApprovalService {
 
         return switch (actor.getRole().getCode()) {
             case REGION_ADMIN ->
-                    (targetRole == RoleCode.MSU_ADMIN || targetRole == RoleCode.OO_ADMIN)
+                    (targetRole == MSU_ADMIN || targetRole == OO_ADMIN)
                             && actor.getRegion() != null
                             && target.getRegion() != null
                             && actor.getRegion().getId().equals(target.getRegion().getId());
             case MSU_ADMIN ->
-                    (targetRole == RoleCode.OO_ADMIN || targetRole == RoleCode.MENTOR)
+                    (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR)
                             && actor.getMsu() != null
                             && actor.getMsu().getId().equals(targetMsuId);
             case OO_ADMIN ->
@@ -660,14 +663,14 @@ public class UserApprovalService {
                     yield !actor.getId().equals(target.getId());
                 }
 
-                yield targetRole == RoleCode.MSU_ADMIN
-                        || targetRole == RoleCode.OO_ADMIN;
+                yield targetRole == MSU_ADMIN
+                        || targetRole == OO_ADMIN;
             }
 
             // Администратор МСУ:
             // подтверждает администраторов ОО и наставников
             // только в пределах своего МСУ.
-            case MSU_ADMIN -> (targetRole == RoleCode.OO_ADMIN || targetRole == RoleCode.MENTOR) && sameMsu(actor, target);
+            case MSU_ADMIN -> (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR) && sameMsu(actor, target);
 
             // Администратор ОО:
             // подтверждает наставляемых своей организации.
@@ -681,8 +684,8 @@ public class UserApprovalService {
         RoleCode targetRole = target.getRole().getCode();
 
         return switch (actorRole) {
-            case REGION_ADMIN -> (targetRole == RoleCode.MSU_ADMIN || targetRole == RoleCode.OO_ADMIN) && sameRegion(actor, target);
-            case MSU_ADMIN -> (targetRole == RoleCode.OO_ADMIN || targetRole == RoleCode.MENTOR) && sameMsu(actor, target);
+            case REGION_ADMIN -> (targetRole == MSU_ADMIN || targetRole == OO_ADMIN) && sameRegion(actor, target);
+            case MSU_ADMIN -> (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR) && sameMsu(actor, target);
             case OO_ADMIN -> targetRole == RoleCode.MENTEE && sameOrganization(actor, target);
             default -> false;
         };
