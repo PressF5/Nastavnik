@@ -497,7 +497,13 @@ public class UserApprovalService {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                             "Для выбранной роли необходимо выбрать образовательную организацию.");
                 }
-                organization = educationalOrganizationRepository.findByIdWithMsu(request.educationalOrganizationId())
+                EducationalOrganization organizationSnapshot = educationalOrganizationRepository
+                        .findByIdWithMsu(request.educationalOrganizationId())
+                        .orElseThrow(() -> notFound("Образовательная организация не найдена: "
+                                + request.educationalOrganizationId()));
+                Long organizationMsuId = organizationSnapshot.getMsu().getId();
+                organization = educationalOrganizationRepository
+                        .findByIdAndMsuIdForUpdate(request.educationalOrganizationId(), organizationMsuId)
                         .orElseThrow(() -> notFound("Образовательная организация не найдена: "
                                 + request.educationalOrganizationId()));
                 msu = organization.getMsu();
