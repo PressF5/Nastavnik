@@ -87,6 +87,14 @@ public class UserApprovalController {
         return ResponseEntity.ok(RegistrationResponse.from(user));
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteUser(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable Long id) {
+        userApprovalService.deleteUser(principal.getUser().getId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
     @PatchMapping("/{id}/block")
     public ResponseEntity<RegistrationResponse> block(@AuthenticationPrincipal CustomUserDetails principal, @PathVariable Long id) {
         User user = userApprovalService.blockUser(principal.getUser().getId(), id);
