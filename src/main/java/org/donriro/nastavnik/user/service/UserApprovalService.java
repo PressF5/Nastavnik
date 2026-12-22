@@ -4,6 +4,15 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.mentorship.service.MentorParticipationService;
+import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
+import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
+import org.donriro.nastavnik.organization.educationalorganization.entity.EducationalOrganization;
+import org.donriro.nastavnik.organization.educationalorganization.repository.EducationalOrganizationRepository;
+import org.donriro.nastavnik.organization.msu.entity.Msu;
+import org.donriro.nastavnik.organization.msu.repository.MsuRepository;
+import org.donriro.nastavnik.user.dto.request.ChangeUserRoleRequest;
+import org.donriro.nastavnik.user.entity.Role;
+import org.donriro.nastavnik.user.repository.RoleRepository;
 import org.donriro.nastavnik.notification.repository.NotificationRepository;
 import org.donriro.nastavnik.notification.status.NotificationType;
 import org.donriro.nastavnik.profile.value.dto.ProfileValueResponse;
@@ -49,6 +58,10 @@ public class UserApprovalService {
     private final ProfileValueService profileValueService;
     private final MentorParticipationService mentorParticipationService;
     private final NotificationRepository notificationRepository;
+    private final RoleRepository roleRepository;
+    private final MsuRepository msuRepository;
+    private final EducationalOrganizationRepository educationalOrganizationRepository;
+    private final MentorshipRepository mentorshipRepository;
 
     // -------------------------------------------------------------------------
     // Заявки на регистрацию
@@ -170,10 +183,7 @@ public class UserApprovalService {
         }
 
         return switch (actorRole) {
-            case REGION_ADMIN -> sameRegion(actor, target)
-                    && (targetRole == RoleCode.REGION_ADMIN
-                    || targetRole == MSU_ADMIN
-                    || targetRole == OO_ADMIN);
+            case REGION_ADMIN -> sameRegion(actor, target);
             case MSU_ADMIN -> sameMsu(actor, target)
                     && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
             case OO_ADMIN -> sameOrganization(actor, target)
@@ -368,13 +378,7 @@ public class UserApprovalService {
             return;
         }
 
-        predicates.add(cb.or(
-                cb.and(
-                        cb.equal(root.get("role").get("code"), RoleCode.REGION_ADMIN),
-                        root.get("accountStatus").in(AccountStatus.PENDING, AccountStatus.ACCEPTED)
-                ),
-                root.get("role").get("code").in(MSU_ADMIN, OO_ADMIN)
-        ));
+        // Региональный администратор видит все роли и статусы в своём регионе.
     }
 
     private void addMsuAdministratorScope(
@@ -408,6 +412,133 @@ public class UserApprovalService {
                 actor.getEducationalOrganization().getId()
         ));
         predicates.add(cb.equal(root.get("role").get("code"), RoleCode.MENTEE));
+    }
+
+    // -------------------------------------------------------------------------
+    // Изменение роли региональным администратором
+    // -------------------------------------------------------------------------
+
+    @Transactional
+    public User changeUserRole(Long actorId, Long targetId, ChangeUserRoleRequest request) {
+        User actor = getUser(actorId);
+        requireActiveAdministrator(actor);
+
+        if (roleOf(actor) != RoleCode.REGION_ADMIN) {
+            throw forbidden("Изменять роли пользователей может только региональный администратор.");
+        }
+
+        User target = userRepository.findByIdForUpdate(targetId)
+                .orElseThrow(() -> notFound("Пользователь не найден: " + targetId));
+
+        if (isSameUser(actor, target)) {
+            throw forbidden("Нельзя изменять собственную роль.");
+        }
+        if (!sameRegion(actor, target)) {
+            throw forbidden("Нельзя изменять роль пользователя из другого региона.");
+        }
+        if (request == null || request.role() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Необходимо выбрать новую роль.");
+        }
+        if (roleOf(target) == request.role()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Пользователь уже имеет выбранную роль.");
+        }
+
+        List<MentorshipStatus> activeStatuses = List.of(MentorshipStatus.PENDING, MentorshipStatus.ACCEPTED);
+        boolean hasActiveMentorship = mentorshipRepository.existsByMentee_IdAndStatusIn(targetId, activeStatuses)
+                || mentorshipRepository.countByMentor_IdAndStatus(targetId, MentorshipStatus.PENDING) > 0
+                || mentorshipRepository.countByMentor_IdAndStatus(targetId, MentorshipStatus.ACCEPTED) > 0;
+        if (hasActiveMentorship) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Нельзя изменить роль: у пользователя есть ожидающая или действующая наставническая пара.");
+        }
+
+        Role newRole = roleRepository.findByCode(request.role())
+                .orElseThrow(() -> notFound("Роль не найдена: " + request.role()));
+
+        Msu msu = null;
+        EducationalOrganization organization = null;
+        switch (request.role()) {
+            case REGION_ADMIN -> {
+                if (request.msuId() != null || request.educationalOrganizationId() != null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Для регионального администратора организационная привязка не требуется.");
+                }
+                if (roleOf(target) != RoleCode.REGION_ADMIN) {
+                    long count = userRepository.countByRegion_IdAndRole_CodeAndAccountStatusIn(
+                            actor.getRegion().getId(), RoleCode.REGION_ADMIN,
+                            List.of(AccountStatus.PENDING, AccountStatus.ACCEPTED));
+                    if (count >= 3) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "В регионе уже зарегистрированы три региональных администратора.");
+                    }
+                }
+            }
+            case MSU_ADMIN, MENTOR -> {
+                if (request.msuId() == null || request.educationalOrganizationId() != null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для выбранной роли необходимо выбрать МСУ.");
+                }
+                msu = msuRepository.findByIdForUpdate(request.msuId())
+                        .orElseThrow(() -> notFound("МСУ не найдено: " + request.msuId()));
+                if (msu.getRegion() == null || !actor.getRegion().getId().equals(msu.getRegion().getId())) {
+                    throw forbidden("Выбранное МСУ не относится к вашему региону.");
+                }
+                if (request.role() == RoleCode.MSU_ADMIN
+                        && target.getAccountStatus() != AccountStatus.REJECTED
+                        && userRepository.existsByRoleCodeAndMsuIdAndAccountStatusIn(
+                                RoleCode.MSU_ADMIN, msu.getId(),
+                                List.of(AccountStatus.PENDING, AccountStatus.ACCEPTED))) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Для выбранного МСУ уже существует заявка или подтверждённый администратор.");
+                }
+            }
+            case OO_ADMIN, MENTEE -> {
+                if (request.educationalOrganizationId() == null || request.msuId() != null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Для выбранной роли необходимо выбрать образовательную организацию.");
+                }
+                organization = educationalOrganizationRepository.findByIdWithMsu(request.educationalOrganizationId())
+                        .orElseThrow(() -> notFound("Образовательная организация не найдена: "
+                                + request.educationalOrganizationId()));
+                msu = organization.getMsu();
+                if (msu == null || msu.getRegion() == null
+                        || !actor.getRegion().getId().equals(msu.getRegion().getId())) {
+                    throw forbidden("Выбранная образовательная организация не относится к вашему региону.");
+                }
+                if (request.role() == RoleCode.OO_ADMIN
+                        && userRepository.existsByRoleCodeAndEducationalOrganizationIdAndAccountStatusIn(
+                                RoleCode.OO_ADMIN, organization.getId(),
+                                List.of(AccountStatus.PENDING, AccountStatus.ACCEPTED))) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Для выбранной образовательной организации уже существует заявка или подтверждённый администратор.");
+                }
+            }
+        }
+
+        RoleCode oldRole = roleOf(target);
+        target.setRole(newRole);
+        target.setRegion(actor.getRegion());
+        target.setMsu(msu);
+        target.setEducationalOrganization(organization);
+
+        User saved = userRepository.save(target);
+        if (request.role() == RoleCode.MENTOR) {
+            mentorParticipationService.ensureParticipationForNotCompletedYears(saved);
+        }
+
+        UserAuditLog auditLog = new UserAuditLog();
+        auditLog.setUser(saved);
+        auditLog.setActor(actor);
+        auditLog.setAction("ROLE_CHANGED");
+        auditLog.setOldAccountStatus(saved.getAccountStatus());
+        auditLog.setNewAccountStatus(saved.getAccountStatus());
+        auditLog.setOldIsBlocked(saved.isBlocked());
+        auditLog.setNewIsBlocked(saved.isBlocked());
+        auditLog.setComment("Роль изменена: " + oldRole + " → " + request.role());
+        auditLog.setSource(AuditSource.USER);
+        userAuditLogRepository.save(auditLog);
+
+        refreshTokenService.revokeAllForUser(saved.getId());
+        return getUser(saved.getId());
     }
 
     // -------------------------------------------------------------------------
