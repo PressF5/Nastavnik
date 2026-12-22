@@ -82,6 +82,21 @@ public class MsuController {
         return ResponseEntity.ok(response);
     }
 
+    /**
+     * Полный список МСУ региона без постраничной выдачи.
+     */
+    @GetMapping("/all")
+    public ResponseEntity<List<MsuResponse>> getAllWithoutPagination(
+            @AuthenticationPrincipal CustomUserDetails principal) {
+        List<MsuResponse> response = msuService
+                .getAllForRegionAdmin(principal.getUser().getId())
+                .stream()
+                .map(this::toResponse)
+                .toList();
+
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<MsuResponse> getById(
             @AuthenticationPrincipal CustomUserDetails principal,
