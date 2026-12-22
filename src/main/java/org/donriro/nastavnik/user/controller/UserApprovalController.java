@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.mentorship.dto.AdminMentorshipProfileResponse;
 import org.donriro.nastavnik.mentorship.service.AdminMentorshipProfileService;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
+import org.donriro.nastavnik.user.dto.request.ChangeUserRoleRequest;
 import org.donriro.nastavnik.user.dto.response.AdminUserAuditLogResponse;
 import org.donriro.nastavnik.user.dto.response.RegistrationResponse;
 import org.donriro.nastavnik.user.dto.response.UserProfileResponse;
@@ -74,6 +75,15 @@ public class UserApprovalController {
     @PatchMapping("/{id}/restore-approval")
     public ResponseEntity<RegistrationResponse> restoreApproval(@AuthenticationPrincipal CustomUserDetails principal, @PathVariable Long id) {
         User user = userApprovalService.restoreApproval(principal.getUser().getId(), id);
+        return ResponseEntity.ok(RegistrationResponse.from(user));
+    }
+
+    @PatchMapping("/{id}/role")
+    public ResponseEntity<RegistrationResponse> changeRole(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable Long id,
+            @RequestBody ChangeUserRoleRequest request) {
+        User user = userApprovalService.changeUserRole(principal.getUser().getId(), id, request);
         return ResponseEntity.ok(RegistrationResponse.from(user));
     }
 
