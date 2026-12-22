@@ -186,7 +186,9 @@ public class UserApprovalService {
             case REGION_ADMIN -> sameRegion(actor, target)
                     && (targetRole == RoleCode.REGION_ADMIN
                     || targetRole == MSU_ADMIN
-                    || targetRole == OO_ADMIN);
+                    || targetRole == OO_ADMIN
+                    || targetRole == RoleCode.MENTOR
+                    || targetRole == RoleCode.MENTEE);
             case MSU_ADMIN -> sameMsu(actor, target)
                     && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
             case OO_ADMIN -> sameOrganization(actor, target)
