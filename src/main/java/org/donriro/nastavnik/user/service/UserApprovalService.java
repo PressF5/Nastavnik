@@ -476,25 +476,23 @@ public class UserApprovalService {
                     }
                 }
             }
-            case MSU_ADMIN, MENTOR -> {
+            case MSU_ADMIN -> {
                 if (request.msuId() == null || request.educationalOrganizationId() != null) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для выбранной роли необходимо выбрать МСУ.");
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Для администратора МСУ необходимо выбрать МСУ.");
                 }
                 msu = msuRepository.findByIdForUpdate(request.msuId())
                         .orElseThrow(() -> notFound("МСУ не найдено: " + request.msuId()));
                 if (msu.getRegion() == null || !actor.getRegion().getId().equals(msu.getRegion().getId())) {
                     throw forbidden("Выбранное МСУ не относится к вашему региону.");
                 }
-                if (request.role() == RoleCode.MSU_ADMIN
-                        && target.getAccountStatus() != AccountStatus.REJECTED
-                        && userRepository.existsByRoleCodeAndMsuIdAndAccountStatusIn(
-                                RoleCode.MSU_ADMIN, msu.getId(),
-                                List.of(AccountStatus.PENDING, AccountStatus.ACCEPTED))) {
+                if (userRepository.existsByRoleCodeAndMsuIdAndAccountStatusIn(
+                        RoleCode.MSU_ADMIN, msu.getId(),
+                        List.of(AccountStatus.PENDING, AccountStatus.ACCEPTED))) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Для выбранного МСУ уже существует заявка или подтверждённый администратор.");
                 }
             }
-            case OO_ADMIN, MENTEE -> {
+            case OO_ADMIN, MENTOR, MENTEE -> {
                 if (request.educationalOrganizationId() == null || request.msuId() != null) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                             "Для выбранной роли необходимо выбрать образовательную организацию.");
