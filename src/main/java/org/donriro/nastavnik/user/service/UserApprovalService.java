@@ -183,7 +183,10 @@ public class UserApprovalService {
         }
 
         return switch (actorRole) {
-            case REGION_ADMIN -> sameRegion(actor, target);
+            case REGION_ADMIN -> sameRegion(actor, target)
+                    && (targetRole == RoleCode.REGION_ADMIN
+                    || targetRole == MSU_ADMIN
+                    || targetRole == OO_ADMIN);
             case MSU_ADMIN -> sameMsu(actor, target)
                     && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
             case OO_ADMIN -> sameOrganization(actor, target)
@@ -671,10 +674,7 @@ public class UserApprovalService {
         }
 
         return switch (actorRole) {
-            case REGION_ADMIN -> sameRegion(actor, target)
-                    && (targetRole == RoleCode.REGION_ADMIN
-                    || targetRole == MSU_ADMIN
-                    || targetRole == OO_ADMIN);
+            case REGION_ADMIN -> sameRegion(actor, target);
             case MSU_ADMIN -> sameMsu(actor, target)
                     && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
             case OO_ADMIN -> sameOrganization(actor, target)
