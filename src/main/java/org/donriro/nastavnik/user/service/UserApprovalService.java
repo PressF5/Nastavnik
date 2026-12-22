@@ -27,6 +27,7 @@ import org.donriro.nastavnik.user.repository.UserRepository;
 import org.donriro.nastavnik.user.role.RoleCode;
 import org.donriro.nastavnik.user.status.AccountStatus;
 import org.donriro.nastavnik.user.status.AuditSource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -546,6 +547,42 @@ public class UserApprovalService {
 
         refreshTokenService.revokeAllForUser(saved.getId());
         return getUser(saved.getId());
+    }
+
+    // -------------------------------------------------------------------------
+    // Физическое удаление учётной записи региональным администратором
+    // -------------------------------------------------------------------------
+
+    @Transactional
+    public void deleteUser(Long actorId, Long targetId) {
+        User actor = getUser(actorId);
+        requireActiveAdministrator(actor);
+
+        if (roleOf(actor) != RoleCode.REGION_ADMIN) {
+            throw forbidden("Удалять учётные записи может только региональный администратор.");
+        }
+
+        User target = userRepository.findByIdForUpdate(targetId)
+                .orElseThrow(() -> notFound("Пользователь не найден: " + targetId));
+
+        if (isSameUser(actor, target)) {
+            throw forbidden("Нельзя удалить собственную учётную запись.");
+        }
+
+        if (!sameRegion(actor, target)) {
+            throw forbidden("Нельзя удалить пользователя из другого региона.");
+        }
+
+        try {
+            userRepository.delete(target);
+            userRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Нельзя удалить учётную запись: с пользователем связаны данные. Сначала необходимо завершить или удалить связанные записи.",
+                    exception
+            );
+        }
     }
 
     // -------------------------------------------------------------------------
