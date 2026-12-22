@@ -103,7 +103,7 @@ public class UserApprovalService {
                 saved.isBlocked()
         );
 
-        return saved;
+        return getUser(saved.getId());
     }
 
     private User changeRegistrationStatus(Long actorId, Long targetId, AccountStatus newStatus) {
@@ -141,7 +141,7 @@ public class UserApprovalService {
                 saved.isBlocked()
         );
 
-        return saved;
+        return getUser(saved.getId());
     }
 
     private boolean canApprove(User actor, User target) {
@@ -612,7 +612,7 @@ public class UserApprovalService {
                 newBlockedStatus
         );
 
-        return saved;
+        return getUser(saved.getId());
     }
 
     /**
