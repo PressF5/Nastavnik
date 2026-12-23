@@ -36,6 +36,8 @@ public class UserApprovalController {
             @RequestParam(required = false) AccountStatus status,
             @RequestParam(required = false) Boolean blocked,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) Long msuId,
+            @RequestParam(required = false) Long educationalOrganizationId,
             @RequestParam(defaultValue = "false") boolean passwordResetRequestsOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -53,7 +55,7 @@ public class UserApprovalController {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
 
         return userApprovalService
-                .getUsers(principal.getUser().getId(), role, status, blocked, search, passwordResetRequestsOnly, pageable)
+                .getUsers(principal.getUser().getId(), role, status, blocked, search, msuId, educationalOrganizationId, passwordResetRequestsOnly, pageable)
                 .map(user -> RegistrationResponse.from(
                         user,
                         userApprovalService.hasActivePasswordResetRequest(user.getId())
