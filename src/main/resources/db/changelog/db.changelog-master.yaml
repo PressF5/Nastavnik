@@ -158,3 +158,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/052-add-user-position.sql
+
+  - include:
+      file: db/changelog/053-fix-user-deletion-dependent-records.sql
