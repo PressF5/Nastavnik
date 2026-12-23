@@ -211,6 +211,8 @@ public class UserApprovalService {
             AccountStatus status,
             Boolean blocked,
             String search,
+            Long msuId,
+            Long educationalOrganizationId,
             boolean passwordResetRequestsOnly,
             Pageable pageable
     ) {
@@ -219,6 +221,7 @@ public class UserApprovalService {
 
         RoleCode actorRole = roleOf(actor);
         validateUserListScope(actor, actorRole);
+        validateTerritorialFilters(actor, actorRole, msuId, educationalOrganizationId);
 
         List<Long> passwordResetUserIds = passwordResetRequestsOnly
                 ? findPasswordResetRequestUserIds(actorId)
@@ -233,6 +236,7 @@ public class UserApprovalService {
             addSearchPredicate(root, cb, predicates, search);
             addOptionalFilters(root, cb, predicates, role, status, blocked);
             addAdministratorScope(root, cb, predicates, actor, actorRole, passwordResetRequestsOnly);
+            addTerritorialFilters(root, cb, predicates, msuId, educationalOrganizationId);
 
             if (passwordResetRequestsOnly) {
                 predicates.add(passwordResetUserIds.isEmpty()
@@ -244,6 +248,66 @@ public class UserApprovalService {
         };
 
         return userRepository.findAll(specification, pageable);
+    }
+
+    private void validateTerritorialFilters(
+            User actor,
+            RoleCode actorRole,
+            Long msuId,
+            Long educationalOrganizationId
+    ) {
+        if (msuId == null && educationalOrganizationId == null) {
+            return;
+        }
+
+        if (actorRole != RoleCode.REGION_ADMIN) {
+            throw forbidden("Фильтры МСУ и ОО доступны только региональному администратору.");
+        }
+
+        Long regionId = actor.getRegion().getId();
+
+        if (msuId != null && !msuRepository.existsByIdAndRegionId(msuId, regionId)) {
+            throw notFound("Выбранное МСУ не найдено в вашем регионе.");
+        }
+
+        if (educationalOrganizationId != null
+                && !educationalOrganizationRepository.existsByIdAndMsuRegionId(educationalOrganizationId, regionId)) {
+            throw notFound("Выбранная образовательная организация не найдена в вашем регионе.");
+        }
+
+        if (msuId != null && educationalOrganizationId != null
+                && !educationalOrganizationRepository.existsByIdAndMsuId(educationalOrganizationId, msuId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Выбранная образовательная организация не относится к указанному МСУ."
+            );
+        }
+    }
+
+    private void addTerritorialFilters(
+            jakarta.persistence.criteria.Root<User> root,
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            List<Predicate> predicates,
+            Long msuId,
+            Long educationalOrganizationId
+    ) {
+        if (msuId != null) {
+            var directMsu = root.join("msu", JoinType.LEFT);
+            var organization = root.join("educationalOrganization", JoinType.LEFT);
+            var organizationMsu = organization.join("msu", JoinType.LEFT);
+
+            predicates.add(cb.or(
+                    cb.equal(directMsu.get("id"), msuId),
+                    cb.equal(organizationMsu.get("id"), msuId)
+            ));
+        }
+
+        if (educationalOrganizationId != null) {
+            predicates.add(cb.equal(
+                    root.get("educationalOrganization").get("id"),
+                    educationalOrganizationId
+            ));
+        }
     }
 
     private void validateUserListScope(User actor, RoleCode actorRole) {
