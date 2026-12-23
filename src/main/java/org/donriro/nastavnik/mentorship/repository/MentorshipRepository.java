@@ -251,6 +251,17 @@ public interface MentorshipRepository extends JpaRepository<Mentorship, Long> {
     boolean existsByMentor_IdAndMentee_EducationalOrganization_Id(Long mentorId, Long organizationId);
 
     /**
+     * Проверяет наличие любой наставнической пары пользователя.
+     * Учитываются все статусы, чтобы не потерять историю наставничества и ИПН.
+     */
+    @Query("""
+        SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END
+        FROM Mentorship m
+        WHERE m.mentor.id = :userId OR m.mentee.id = :userId
+        """)
+    boolean existsAnyByUserId(@Param("userId") Long userId);
+
+    /**
      * Находит назначение наставничества и блокирует его
      * на время создания ППН.
      */
