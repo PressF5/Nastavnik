@@ -637,6 +637,14 @@ public class UserApprovalService {
             throw forbidden("Нельзя удалить пользователя из другого региона.");
         }
 
+        if (mentorshipRepository.existsAnyByUserId(target.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Невозможно удалить пользователя: он связан с наставнической парой. " +
+                            "Удаление нарушит историю наставничества и связанные индивидуальные программы наставничества."
+            );
+        }
+
         try {
             userRepository.delete(target);
             userRepository.flush();
