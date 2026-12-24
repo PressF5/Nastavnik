@@ -11,6 +11,7 @@ import org.donriro.nastavnik.organization.region.entity.Region;
 import org.donriro.nastavnik.user.status.AccountStatus;
 
 import java.time.LocalDate;
+import java.time.Instant;
 
 @Entity
 @Table(name = "users")
@@ -69,4 +70,13 @@ public class User extends BaseEntity {
 
     @Column(name = "must_change_password", nullable = false)
     private boolean mustChangePassword;
+
+    @Column(name = "personal_data_consent_given", nullable = false)
+    private boolean personalDataConsentGiven;
+
+    @Column(name = "personal_data_consent_at")
+    private Instant personalDataConsentAt;
+
+    @Column(name = "personal_data_consent_version", length = 32)
+    private String personalDataConsentVersion;
 }
