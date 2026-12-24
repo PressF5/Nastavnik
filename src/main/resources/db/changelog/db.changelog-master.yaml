@@ -160,4 +160,4 @@ databaseChangeLog:
       file: db/changelog/052-add-user-position.sql
 
   - include:
-      file: db/changelog/053-fix-user-deletion-dependent-records.sql
+      file: db/changelog/053-fix-user-deletion-dependent-records.sql\n\n  - include:\n      file: db/changelog/054-add-personal-data-consent.sql
