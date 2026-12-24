@@ -24,6 +24,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
 
+    private static final String CURRENT_CONSENT_VERSION = "2026-12-24-v1";
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         String authorizationHeader = request.getHeader("Authorization");
@@ -47,6 +49,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext().setAuthentication(authentication);
 
 
+            if (!userDetails.getUser().isPersonalDataConsentGiven()
+                    || !CURRENT_CONSENT_VERSION.equals(userDetails.getUser().getPersonalDataConsentVersion())) {
+                if (!isAllowedDuringConsent(request)) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "Необходимо предоставить согласие на обработку персональных данных.");
+                    return;
+                }
+            }
+
             if (userDetails.getUser().isMustChangePassword() && !isAllowedDuringPasswordChange(request)) {
                 SecurityContextHolder.clearContext();
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, "Требуется сменить временный пароль.");
@@ -58,6 +68,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isAllowedDuringConsent(HttpServletRequest request) {
+        String path = request.getServletPath();
+        return path.startsWith("/api/personal-data-consent/")
+                || "/api/auth/logout".equals(path)
+                || "/api/auth/refresh".equals(path)
+                || "/api/auth/csrf".equals(path)
+                || "/api/users/me/password/initial".equals(path)
+                || "OPTIONS".equalsIgnoreCase(request.getMethod());
     }
 
     private boolean isAllowedDuringPasswordChange(HttpServletRequest request) {
