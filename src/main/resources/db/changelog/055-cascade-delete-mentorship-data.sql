@@ -110,3 +110,21 @@ ALTER TABLE program_task_comment
         FOREIGN KEY (task_id)
         REFERENCES program_task (id)
         ON DELETE CASCADE;
+
+-- Уведомления удаляем вместе с получателем; если удалён только автор,
+-- сохраняем уведомление у получателя, очищая ссылку на автора.
+ALTER TABLE notification
+    DROP CONSTRAINT fk_notification_recipient;
+ALTER TABLE notification
+    ADD CONSTRAINT fk_notification_recipient
+        FOREIGN KEY (recipient_id)
+        REFERENCES users (id)
+        ON DELETE CASCADE;
+
+ALTER TABLE notification
+    DROP CONSTRAINT fk_notification_actor;
+ALTER TABLE notification
+    ADD CONSTRAINT fk_notification_actor
+        FOREIGN KEY (actor_id)
+        REFERENCES users (id)
+        ON DELETE SET NULL;
