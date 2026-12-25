@@ -187,7 +187,9 @@ public class UserApprovalService {
             case REGION_ADMIN -> sameRegion(actor, target)
                     && (targetRole == RoleCode.REGION_ADMIN
                     || targetRole == MSU_ADMIN
-                    || targetRole == OO_ADMIN);
+                    || targetRole == OO_ADMIN
+                    || targetRole == RoleCode.MENTOR
+                    || targetRole == RoleCode.MENTEE);
             case MSU_ADMIN -> sameMsu(actor, target)
                     && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
             case OO_ADMIN -> sameOrganization(actor, target)
@@ -637,11 +639,18 @@ public class UserApprovalService {
             throw forbidden("Нельзя удалить пользователя из другого региона.");
         }
 
-        if (mentorshipRepository.existsAnyByUserId(target.getId())) {
+        RoleCode targetRole = roleOf(target);
+
+        // При удалении наставника или наставляемого связанные пары и их ИПН
+        // удаляются каскадно на уровне БД. Для остальных ролей сохраняем
+        // прежнюю защиту от удаления пользователя, участвующего в паре.
+        if (targetRole != RoleCode.MENTOR
+                && targetRole != RoleCode.MENTEE
+                && mentorshipRepository.existsAnyByUserId(target.getId())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Невозможно удалить пользователя: он связан с наставнической парой. " +
-                            "Удаление нарушит историю наставничества и связанные индивидуальные программы наставничества."
+                            "Для удаления связанных пар необходимо удалить учётную запись наставника или наставляемого."
             );
         }
 
@@ -863,8 +872,7 @@ public class UserApprovalService {
 
     /**
      * Региональный администратор может блокировать и разблокировать
-     * аккаунты других региональных администраторов своего региона,
-     * а также администраторов МСУ и ОО.
+     * любые учётные записи своего региона, кроме собственной.
      */
     private boolean hasManagementScope(User actor, User target) {
         RoleCode actorRole = roleOf(actor);
