@@ -838,8 +838,8 @@ public class UserApprovalService {
             );
         }
 
-        if (!hasManagementScope(actor, target)) {
-            throw forbidden("У вас нет прав на управление этим пользователем.");
+        if (!hasBlockScope(actor, target)) {
+            throw forbidden("У вас нет прав на управление блокировкой этого пользователя.");
         }
 
         boolean oldBlockedStatus = target.isBlocked();
@@ -871,8 +871,8 @@ public class UserApprovalService {
     }
 
     /**
-     * Региональный администратор может блокировать и разблокировать
-     * любые учётные записи своего региона, кроме собственной.
+     * Область управления административными заявками.
+     * Наставники и наставляемые не включаются в это правило.
      */
     private boolean hasManagementScope(User actor, User target) {
         RoleCode actorRole = roleOf(actor);
@@ -887,6 +887,33 @@ public class UserApprovalService {
                     && (targetRole == RoleCode.REGION_ADMIN
                     || targetRole == MSU_ADMIN
                     || targetRole == OO_ADMIN);
+            case MSU_ADMIN -> sameMsu(actor, target)
+                    && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
+            case OO_ADMIN -> sameOrganization(actor, target)
+                    && targetRole == RoleCode.MENTEE;
+            default -> false;
+        };
+    }
+
+    /**
+     * Региональный администратор может блокировать и разблокировать
+     * все учётные записи своего региона, кроме собственной.
+     */
+    private boolean hasBlockScope(User actor, User target) {
+        RoleCode actorRole = roleOf(actor);
+        RoleCode targetRole = roleOf(target);
+
+        if (actorRole == null || targetRole == null) {
+            return false;
+        }
+
+        return switch (actorRole) {
+            case REGION_ADMIN -> sameRegion(actor, target)
+                    && (targetRole == RoleCode.REGION_ADMIN
+                    || targetRole == MSU_ADMIN
+                    || targetRole == OO_ADMIN
+                    || targetRole == RoleCode.MENTOR
+                    || targetRole == RoleCode.MENTEE);
             case MSU_ADMIN -> sameMsu(actor, target)
                     && (targetRole == OO_ADMIN || targetRole == RoleCode.MENTOR);
             case OO_ADMIN -> sameOrganization(actor, target)
