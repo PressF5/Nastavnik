@@ -6,6 +6,7 @@ import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.donriro.nastavnik.mentorship.entity.Mentorship;
 import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
+import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.profile.value.entity.ProfileValue;
 import org.donriro.nastavnik.profile.value.entity.ProfileValueOption;
 import org.donriro.nastavnik.profile.value.repository.ProfileValueOptionRepository;
@@ -119,7 +120,8 @@ public class RegionStatisticsExportService {
     }
 
     private List<Mentorship> findPairs(User actor) {
-        return mentorshipRepository.findAllForRegionStatistics(actor.getRegion().getId());
+        return mentorshipRepository.findAllForRegionStatistics(
+                actor.getRegion().getId(), List.of(MentorshipStatus.PENDING, MentorshipStatus.ACCEPTED));
     }
 
     private Map<Long, String> findSubjects(List<User> users) {
