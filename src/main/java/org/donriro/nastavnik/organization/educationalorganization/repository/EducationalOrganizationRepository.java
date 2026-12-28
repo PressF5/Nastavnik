@@ -68,6 +68,19 @@ public interface EducationalOrganizationRepository extends JpaRepository<Educati
             """)
     Optional<EducationalOrganization> findByIdWithMsu(@Param("id") Long id);
 
+    /**
+     * Полный список ОО региона с предварительной загрузкой МСУ,
+     * чтобы DTO можно было безопасно сформировать после закрытия сессии.
+     */
+    @Query("""
+                select eo
+                from EducationalOrganization eo
+                join fetch eo.msu msu
+                where msu.region.id = :regionId
+                order by eo.name
+            """)
+    List<EducationalOrganization> findAllByRegionIdWithMsu(@Param("regionId") Long regionId);
+
     @EntityGraph(attributePaths = {"msu"})
     Page<EducationalOrganization> findAll(Specification<EducationalOrganization> specification, Pageable pageable);
 }
