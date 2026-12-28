@@ -24,6 +24,14 @@ public record RegistrationResponse(
     }
 
     public static RegistrationResponse from(User user, boolean hasPasswordResetRequest) {
+        return from(user, hasPasswordResetRequest, false);
+    }
+
+    public static RegistrationResponse from(
+            User user,
+            boolean hasPasswordResetRequest,
+            boolean includeBirthDate
+    ) {
         String educationalOrganizationName = user.getEducationalOrganization() != null
                 ? user.getEducationalOrganization().getName()
                 : null;
@@ -43,7 +51,7 @@ public record RegistrationResponse(
                 user.getFirstName(),
                 user.getLastName(),
                 user.getMiddleName(),
-                user.getBirthDate(),
+                includeBirthDate ? user.getBirthDate() : null,
                 user.isBlocked(),
                 user.getRole().getCode(),
                 user.getAccountStatus(),
