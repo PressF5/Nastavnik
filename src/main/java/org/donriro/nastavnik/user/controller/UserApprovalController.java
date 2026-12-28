@@ -58,7 +58,8 @@ public class UserApprovalController {
                 .getUsers(principal.getUser().getId(), role, status, blocked, search, msuId, educationalOrganizationId, passwordResetRequestsOnly, pageable)
                 .map(user -> RegistrationResponse.from(
                         user,
-                        userApprovalService.hasActivePasswordResetRequest(user.getId())
+                        userApprovalService.hasActivePasswordResetRequest(user.getId()),
+                        principal.getUser().getRole().getCode() == RoleCode.REGION_ADMIN
                 ));
     }
 
