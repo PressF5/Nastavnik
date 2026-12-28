@@ -33,6 +33,7 @@
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <io.jsonwebtoken.version>0.13.0</io.jsonwebtoken.version>
         <org.apache.pdfbox.version>3.0.8</org.apache.pdfbox.version>
+        <org.apache.poi.version>5.4.1</org.apache.poi.version>
         <org.springdoc.version>3.2.1</org.springdoc.version>
         <kotlin.version>2.4.0</kotlin.version>
     </properties>
@@ -144,6 +145,11 @@
             <artifactId>jjwt-jackson</artifactId>
             <version>${io.jsonwebtoken.version}</version>
             <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${org.apache.poi.version}</version>
         </dependency>
         <!-- Source: https://mvnrepository.com/artifact/org.apache.pdfbox/pdfbox -->
         <dependency>
