@@ -25,9 +25,16 @@ public record UserProfileResponse(
         String educationalOrganizationName,
         Instant createdAt,
         Instant updatedAt,
-        List<ProfileValueResponse> profileValues
+        List<ProfileValueResponse> profileValues,
+        String currentAcademicYearName,
+        Boolean currentYearMentorParticipation
 ) {
-    public static UserProfileResponse from(User user, List<ProfileValueResponse> profileValues) {
+    public static UserProfileResponse from(
+            User user,
+            List<ProfileValueResponse> profileValues,
+            String currentAcademicYearName,
+            Boolean currentYearMentorParticipation
+    ) {
         String msuName = user.getEducationalOrganization() != null
                 && user.getEducationalOrganization().getMsu() != null
                 ? user.getEducationalOrganization().getMsu().getName()
@@ -51,7 +58,9 @@ public record UserProfileResponse(
                 user.getEducationalOrganization() != null ? user.getEducationalOrganization().getName() : null,
                 user.getCreatedAt(),
                 user.getUpdatedAt(),
-                profileValues
+                profileValues,
+                currentAcademicYearName,
+                currentYearMentorParticipation
         );
     }
 }
