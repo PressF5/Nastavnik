@@ -42,6 +42,10 @@ public record RegistrationRequest(
         Long msuId,
 
         @Positive
-        Long educationalOrganizationId
+        Long educationalOrganizationId,
+
+        @NotNull
+        @AssertTrue(message = "Для регистрации необходимо принять согласие на обработку персональных данных.")
+        Boolean personalDataConsentAccepted
 ) {
 }
