@@ -29,7 +29,10 @@ import org.donriro.nastavnik.user.status.AccountStatus;
 import org.donriro.nastavnik.user.status.AuditSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -39,7 +42,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import static org.donriro.nastavnik.user.role.RoleCode.MSU_ADMIN;
 import static org.donriro.nastavnik.user.role.RoleCode.OO_ADMIN;
@@ -250,6 +256,98 @@ public class UserApprovalService {
         };
 
         return userRepository.findAll(specification, pageable);
+    }
+
+    /**
+     * Формирует группы потенциальных дубликатов в пределах области доступа администратора.
+     * Фильтры проверяются на участниках группы, но возвращается группа целиком:
+     * поиск по email или выбор роли/организации не разрывает совпадение.
+     */
+    public Page<List<User>> getDuplicateGroups(
+            Long actorId,
+            RoleCode role,
+            String search,
+            Long msuId,
+            Long educationalOrganizationId,
+            Pageable pageable
+    ) {
+        User actor = getUser(actorId);
+        requireActiveAdministrator(actor);
+        RoleCode actorRole = roleOf(actor);
+        validateUserListScope(actor, actorRole);
+        validateTerritorialFilters(actor, actorRole, msuId, educationalOrganizationId);
+
+        List<User> candidates = new ArrayList<>();
+        int candidatePage = 0;
+        Page<User> usersPage;
+        do {
+            usersPage = getUsers(
+                    actorId, null, null, null, null, null, null, false,
+                    PageRequest.of(candidatePage++, 100, Sort.by(Sort.Direction.ASC, "id"))
+            );
+            candidates.addAll(usersPage.getContent());
+        } while (!usersPage.isLast());
+
+        Map<String, List<User>> grouped = new LinkedHashMap<>();
+        for (User candidate : candidates) {
+            String key = normalizeDuplicateName(candidate);
+            if (!key.isBlank()) {
+                grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(candidate);
+            }
+        }
+
+        String normalizedSearch = search == null
+                ? ""
+                : search.trim().toLowerCase(Locale.forLanguageTag("ru-RU"));
+        List<List<User>> matchingGroups = grouped.values().stream()
+                .filter(group -> group.size() > 1)
+                .filter(group -> group.stream().anyMatch(candidate ->
+                        (role == null || roleOf(candidate) == role)
+                                && matchesDuplicateMsu(candidate, msuId)
+                                && matchesDuplicateOrganization(candidate, educationalOrganizationId)
+                                && matchesDuplicateSearch(candidate, normalizedSearch)))
+                .toList();
+
+        int start = (int) Math.min(pageable.getOffset(), matchingGroups.size());
+        int end = Math.min(start + pageable.getPageSize(), matchingGroups.size());
+        return new PageImpl<>(matchingGroups.subList(start, end), pageable, matchingGroups.size());
+    }
+
+    private String normalizeDuplicateName(User user) {
+        return java.text.Normalizer.normalize(
+                        String.join(" ", List.of(
+                                user.getLastName() == null ? "" : user.getLastName(),
+                                user.getFirstName() == null ? "" : user.getFirstName(),
+                                user.getMiddleName() == null ? "" : user.getMiddleName()
+                        )).trim(),
+                        java.text.Normalizer.Form.NFKC
+                )
+                .replace('ё', 'е')
+                .replace('Ё', 'Е')
+                .replaceAll("\\s+", " ")
+                .trim()
+                .toLowerCase(Locale.forLanguageTag("ru-RU"));
+    }
+
+    private boolean matchesDuplicateMsu(User user, Long msuId) {
+        if (msuId == null) return true;
+        return (user.getMsu() != null && msuId.equals(user.getMsu().getId()))
+                || (user.getEducationalOrganization() != null
+                && user.getEducationalOrganization().getMsu() != null
+                && msuId.equals(user.getEducationalOrganization().getMsu().getId()));
+    }
+
+    private boolean matchesDuplicateOrganization(User user, Long organizationId) {
+        return organizationId == null
+                || (user.getEducationalOrganization() != null
+                && organizationId.equals(user.getEducationalOrganization().getId()));
+    }
+
+    private boolean matchesDuplicateSearch(User user, String search) {
+        if (search.isBlank()) return true;
+        String fullName = normalizeDuplicateName(user);
+        String email = user.getEmail() == null ? "" : user.getEmail().toLowerCase(Locale.forLanguageTag("ru-RU"));
+        return fullName.contains(search) || email.contains(search);
     }
 
     private void validateTerritorialFilters(
