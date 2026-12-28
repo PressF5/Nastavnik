@@ -278,8 +278,8 @@ public interface MentorshipRepository extends JpaRepository<Mentorship, Long> {
     );
 
     /**
-     * Все наставнические связи региона для актуальных выгрузок.
-     * Статусы не ограничиваются: в отчёте сохраняется история созданных пар.
+     * Актуальные наставнические связи региона для выгрузок.
+     * Учитываются ожидающие и действующие пары.
      */
     @Query("""
         SELECT DISTINCT m
@@ -295,7 +295,11 @@ public interface MentorshipRepository extends JpaRepository<Mentorship, Long> {
         JOIN FETCH m.msu msu
         JOIN FETCH msu.region region
         WHERE region.id = :regionId
+          AND m.status IN :statuses
         ORDER BY m.createdAt DESC
         """)
-    List<Mentorship> findAllForRegionStatistics(@Param("regionId") Long regionId);
+    List<Mentorship> findAllForRegionStatistics(
+            @Param("regionId") Long regionId,
+            @Param("statuses") List<MentorshipStatus> statuses
+    );
 }
