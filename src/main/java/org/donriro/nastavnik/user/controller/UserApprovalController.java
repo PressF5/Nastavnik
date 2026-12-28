@@ -6,6 +6,7 @@ import org.donriro.nastavnik.mentorship.service.AdminMentorshipProfileService;
 import org.donriro.nastavnik.security.principal.CustomUserDetails;
 import org.donriro.nastavnik.user.dto.request.ChangeUserRoleRequest;
 import org.donriro.nastavnik.user.dto.response.AdminUserAuditLogResponse;
+import org.donriro.nastavnik.user.dto.response.DuplicateUserGroupResponse;
 import org.donriro.nastavnik.user.dto.response.RegistrationResponse;
 import org.donriro.nastavnik.user.dto.response.UserProfileResponse;
 import org.donriro.nastavnik.user.entity.User;
@@ -61,6 +62,47 @@ public class UserApprovalController {
                         userApprovalService.hasActivePasswordResetRequest(user.getId()),
                         principal.getUser().getRole().getCode() == RoleCode.REGION_ADMIN
                 ));
+    }
+
+    @GetMapping("/duplicates")
+    public Page<DuplicateUserGroupResponse> getDuplicateGroups(
+            @RequestParam(required = false) RoleCode role,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Long msuId,
+            @RequestParam(required = false) Long educationalOrganizationId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @AuthenticationPrincipal CustomUserDetails principal) {
+
+        if (page < 0) {
+            throw new IllegalArgumentException("Номер страницы не может быть отрицательным.");
+        }
+        if (size < 1 || size > 50) {
+            throw new IllegalArgumentException("Размер страницы должен быть от 1 до 50.");
+        }
+
+        Pageable pageable = PageRequest.of(page, size, Sort.unsorted());
+        return userApprovalService.getDuplicateGroups(
+                        principal.getUser().getId(), role, search, msuId, educationalOrganizationId, pageable
+                )
+                .map(group -> {
+                    User first = group.get(0);
+                    String fullName = String.join(" ",
+                            first.getLastName(),
+                            first.getFirstName(),
+                            first.getMiddleName() == null ? "" : first.getMiddleName()
+                    ).trim();
+                    boolean highConfidence = group.stream().allMatch(candidate -> candidate.getBirthDate() != null)
+                            && group.stream().map(User::getBirthDate).distinct().count() == 1;
+                    List<RegistrationResponse> users = group.stream()
+                            .map(candidate -> RegistrationResponse.from(
+                                    candidate,
+                                    userApprovalService.hasActivePasswordResetRequest(candidate.getId()),
+                                    true
+                            ))
+                            .toList();
+                    return new DuplicateUserGroupResponse(fullName, users, highConfidence);
+                });
     }
 
     @PatchMapping("/{id}/approve")
