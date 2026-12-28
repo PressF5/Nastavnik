@@ -136,6 +136,25 @@ public class EducationalOrganizationService {
         return educationalOrganizationRepository.findAll(specification, PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "name")));
     }
 
+    /**
+     * Возвращает полный список образовательных организаций региона
+     * текущего регионального администратора без постраничной выдачи.
+     */
+    @PreAuthorize("@roleAccess.isRegionAdmin(authentication)")
+    public List<EducationalOrganization> getAllForRegionAdmin(Long actorId) {
+        User actor = getUser(actorId);
+        checkRegionAdmin(actor);
+
+        Long regionId = actor.getRegion().getId();
+        Specification<EducationalOrganization> specification =
+                (root, query, cb) -> cb.equal(root.get("msu").get("region").get("id"), regionId);
+
+        return educationalOrganizationRepository.findAll(
+                specification,
+                Sort.by(Sort.Direction.ASC, "name")
+        );
+    }
+
     private void checkRegionAdmin(User actor) {
         if (actor.getAccountStatus() != AccountStatus.ACCEPTED
                 || actor.isBlocked()
