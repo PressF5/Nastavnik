@@ -4,6 +4,9 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.donriro.nastavnik.mentorship.service.MentorParticipationService;
+import org.donriro.nastavnik.mentorship.entity.AcademicYear;
+import org.donriro.nastavnik.mentorship.repository.AcademicYearRepository;
+import org.donriro.nastavnik.mentorship.repository.MentorParticipationRepository;
 import org.donriro.nastavnik.mentorship.repository.MentorshipRepository;
 import org.donriro.nastavnik.mentorship.status.MentorshipStatus;
 import org.donriro.nastavnik.organization.educationalorganization.entity.EducationalOrganization;
@@ -41,6 +44,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,6 +73,8 @@ public class UserApprovalService {
     private final MsuRepository msuRepository;
     private final EducationalOrganizationRepository educationalOrganizationRepository;
     private final MentorshipRepository mentorshipRepository;
+    private final AcademicYearRepository academicYearRepository;
+    private final MentorParticipationRepository mentorParticipationRepository;
 
     // -------------------------------------------------------------------------
     // Заявки на регистрацию
@@ -863,7 +869,28 @@ public class UserApprovalService {
         List<ProfileValueResponse> profileValues =
                 profileValueService.getAllForUser(target.getId());
 
-        return UserProfileResponse.from(target, profileValues);
+        String currentAcademicYearName = null;
+        Boolean currentYearMentorParticipation = null;
+
+        if (roleOf(actor) == RoleCode.REGION_ADMIN && roleOf(target) == RoleCode.MENTOR) {
+            AcademicYear currentAcademicYear = academicYearRepository.findByDate(LocalDate.now())
+                    .orElse(null);
+
+            if (currentAcademicYear != null) {
+                currentAcademicYearName = currentAcademicYear.getName();
+                currentYearMentorParticipation = mentorParticipationRepository
+                        .findByMentorIdAndAcademicYearId(target.getId(), currentAcademicYear.getId())
+                        .map(participation -> participation.isParticipated())
+                        .orElse(false);
+            }
+        }
+
+        return UserProfileResponse.from(
+                target,
+                profileValues,
+                currentAcademicYearName,
+                currentYearMentorParticipation
+        );
     }
 
     public List<AdminUserAuditLogResponse> getUserAuditHistory(Long actorId, Long targetId) {
