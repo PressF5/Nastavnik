@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -162,5 +163,13 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     Optional<User> findFirstByRegion_IdAndRole_CodeOrderByIdAsc(
             Long regionId,
             RoleCode roleCode
+    );
+
+    @EntityGraph(attributePaths = {
+            "role", "region", "msu", "educationalOrganization", "educationalOrganization.msu"
+    })
+    List<User> findAllByRegion_IdAndRole_CodeInOrderByLastNameAscFirstNameAscMiddleNameAsc(
+            Long regionId,
+            Collection<RoleCode> roleCodes
     );
 }
