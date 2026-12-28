@@ -276,4 +276,26 @@ public interface MentorshipRepository extends JpaRepository<Mentorship, Long> {
             @Param("mentorshipId") Long mentorshipId,
             @Param("mentorId") Long mentorId
     );
+
+    /**
+     * Все наставнические связи региона для актуальных выгрузок.
+     * Статусы не ограничиваются: в отчёте сохраняется история созданных пар.
+     */
+    @Query("""
+        SELECT DISTINCT m
+        FROM Mentorship m
+        JOIN FETCH m.mentor mentor
+        LEFT JOIN FETCH mentor.msu mentorMsu
+        LEFT JOIN FETCH mentor.educationalOrganization mentorOrg
+        LEFT JOIN FETCH mentorOrg.msu
+        JOIN FETCH m.mentee mentee
+        LEFT JOIN FETCH mentee.msu menteeMsu
+        LEFT JOIN FETCH mentee.educationalOrganization menteeOrg
+        LEFT JOIN FETCH menteeOrg.msu
+        JOIN FETCH m.msu msu
+        JOIN FETCH msu.region region
+        WHERE region.id = :regionId
+        ORDER BY m.createdAt DESC
+        """)
+    List<Mentorship> findAllForRegionStatistics(@Param("regionId") Long regionId);
 }
