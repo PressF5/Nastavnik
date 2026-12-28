@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
@@ -40,6 +41,10 @@ public class RegistrationService {
 
     @Transactional
     public User register(RegistrationRequest request) {
+        if (!Boolean.TRUE.equals(request.personalDataConsentAccepted())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Для регистрации необходимо принять согласие на обработку персональных данных.");
+        }
         checkRegionInitialized();
 
         RoleCode roleCode = request.role();
@@ -133,6 +138,9 @@ public class RegistrationService {
         user.setRole(role);
         user.setAccountStatus(AccountStatus.PENDING);
         user.setBlocked(false);
+        user.setPersonalDataConsentGiven(true);
+        user.setPersonalDataConsentAt(Instant.now());
+        user.setPersonalDataConsentVersion(PersonalDataConsentService.CURRENT_VERSION);
         return user;
     }
 
