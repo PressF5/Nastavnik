@@ -44,6 +44,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -75,6 +76,7 @@ public class UserApprovalService {
     private final MentorshipRepository mentorshipRepository;
     private final AcademicYearRepository academicYearRepository;
     private final MentorParticipationRepository mentorParticipationRepository;
+    private final Clock clock;
 
     // -------------------------------------------------------------------------
     // Заявки на регистрацию
@@ -873,7 +875,7 @@ public class UserApprovalService {
         Boolean currentYearMentorParticipation = null;
 
         if (roleOf(actor) == RoleCode.REGION_ADMIN && roleOf(target) == RoleCode.MENTOR) {
-            AcademicYear currentAcademicYear = academicYearRepository.findByDate(LocalDate.now())
+            AcademicYear currentAcademicYear = academicYearRepository.findByDate(LocalDate.now(clock))
                     .orElse(null);
 
             if (currentAcademicYear != null) {
