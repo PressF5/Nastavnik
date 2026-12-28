@@ -49,6 +49,26 @@ public class EducationalOrganizationController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * Полный список образовательных организаций региона без пагинации.
+     */
+    @GetMapping("/all")
+    public ResponseEntity<List<EducationalOrganizationResponse>> getAllWithoutPagination(
+            @AuthenticationPrincipal CustomUserDetails principal) {
+        List<EducationalOrganizationResponse> response = educationalOrganizationService
+                .getAllForRegionAdmin(principal.getUser().getId())
+                .stream()
+                .map(organization -> new EducationalOrganizationResponse(
+                        organization.getId(),
+                        organization.getName(),
+                        organization.getMsu().getId(),
+                        organization.getMsu().getName()
+                ))
+                .toList();
+
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping
     public ResponseEntity<Page<EducationalOrganizationResponse>> getAllForRegion(
             @AuthenticationPrincipal CustomUserDetails principal,
