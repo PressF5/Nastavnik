@@ -29,6 +29,16 @@ public record UserProfileResponse(
         String currentAcademicYearName,
         Boolean currentYearMentorParticipation
 ) {
+    /**
+     * Совместимость с вызовами, которым не требуется контекст участия наставника.
+     */
+    public static UserProfileResponse from(
+            User user,
+            List<ProfileValueResponse> profileValues
+    ) {
+        return from(user, profileValues, null, null);
+    }
+
     public static UserProfileResponse from(
             User user,
             List<ProfileValueResponse> profileValues,
