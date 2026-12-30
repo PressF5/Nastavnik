@@ -35,6 +35,7 @@ import java.util.Set;
 public class MentorMatchingService {
 
     private static final int MIN_COMPARABLE_FIELDS = 3;
+    private static final int MAX_MENTEE_AGE = 50;
 
     private final Clock clock;
 
@@ -63,8 +64,8 @@ public class MentorMatchingService {
 
         LocalDate today = LocalDate.now(clock);
 
-        if (mentee.getBirthDate() == null || mentee.getBirthDate().isAfter(today) || !mentee.getBirthDate().isAfter(today.minusYears(36))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Наставляемый должен быть не старше 35 лет.");
+        if (mentee.getBirthDate() == null || mentee.getBirthDate().isAfter(today) || !mentee.getBirthDate().isAfter(today.minusYears(MAX_MENTEE_AGE + 1L))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Наставляемый должен быть не старше 50 лет.");
         }
 
         AcademicYear academicYear = academicYearRepository
