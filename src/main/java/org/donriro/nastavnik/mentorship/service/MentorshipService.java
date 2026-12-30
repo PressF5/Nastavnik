@@ -40,7 +40,7 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class MentorshipService {
 
-    private static final int MAX_MENTEE_AGE = 35;
+    private static final int MAX_MENTEE_AGE = 50;
 
     private final Clock clock;
 
@@ -802,7 +802,7 @@ public class MentorshipService {
         if (mentee.getBirthDate() == null
                 || mentee.getBirthDate().isAfter(today)
                 || !mentee.getBirthDate().isAfter(today.minusYears(MAX_MENTEE_AGE + 1L))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Наставляемый должен быть не старше 35 лет.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Наставляемый должен быть не старше 50 лет.");
         }
     }
 
